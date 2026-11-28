@@ -16,7 +16,7 @@
 [hidden] { display: none !important; }
 body { margin: 0; min-inline-size: 0; }
 button, input, select { font: inherit; color: inherit; min-inline-size: 0; }
-button, input, select {
+button, input, select, .numeric-field {
   min-block-size: 44px;
   border: 1px solid var(--edge);
   border-radius: .5rem;
@@ -52,8 +52,14 @@ h2 { font-size: 1rem; color: var(--accent); }
 .numeric, .resampler { display: inline-flex; align-items: center; gap: .25rem; }
 .numeric label, .resampler { font-size: .82rem; color: var(--dim); }
 .resampler select { font-size: 1rem; }
-.numeric button { min-inline-size: 44px; }
-.numeric input { font-variant-numeric: tabular-nums; text-align: center; inline-size: 4.1rem; padding-inline: .2rem; }
+.numeric-editor { display: flex; }
+.numeric-field { display: grid; place-items: center; font-variant-numeric: tabular-nums; text-align: center; inline-size: 4.1rem; padding-inline: .2rem; }
+.numeric-editor .numeric-field { border-start-end-radius: 0; border-end-end-radius: 0; }
+.steppers { display: grid; grid-template-rows: repeat(2, 1fr); }
+.steppers button { min-block-size: 0; min-inline-size: 44px; padding: 0; line-height: 1; margin-inline-start: -1px; border-radius: 0; }
+.steppers button:first-child { border-start-end-radius: .5rem; }
+.steppers button:last-child { border-end-end-radius: .5rem; margin-block-start: -1px; }
+.steppers button:hover, .steppers button:focus-visible { z-index: 1; }
 #rate { inline-size: 4.6rem; }
 #error, #playlist-error { color: var(--danger); margin-top: .45rem; overflow-wrap: anywhere; }
 #playlist-error { margin: 0 .65rem .4rem; }
@@ -108,12 +114,12 @@ h2 { font-size: 1rem; color: var(--accent); }
 .event-fill { position: absolute; inset: 0; z-index: -1; background: #50dd8a; transform-origin: left center; transform: scaleX(0); }
 
 @media (min-width: 768px) and (min-height: 560px) {
-  body { block-size: 100vh; block-size: 100dvh; display: flex; flex-direction: column; }
+  body { block-size: 100vh; block-size: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
   .topbar { padding: .55rem .75rem; }
   #playlist-toggle, #playlist-close, #settings-toggle, .playlist-backdrop { display: none; }
-  .settings { display: flex; order: 1; flex: 0 1 auto; }
-  .topline > .metrics, .transport { order: 2; }
-  .workspace { flex: 1; min-block-size: 0; grid-template-columns: clamp(12rem, 22vw, 18rem) minmax(0, 1fr); grid-template-rows: minmax(0, 11fr) minmax(8rem, 9fr); }
+  .settings { display: flex; flex: 0 1 auto; }
+  .steppers button { min-inline-size: 28px; }
+  .workspace { grid-template-columns: clamp(12rem, 22vw, 18rem) minmax(0, 1fr); grid-template-rows: minmax(0, 11fr) minmax(8rem, 9fr); }
   .panel { display: flex; flex-direction: column; min-block-size: 0; }
   .playlist { position: static; z-index: auto; inline-size: auto; block-size: auto; grid-column: 1; grid-row: 1 / 3; border-radius: .65rem; }
   .channels { grid-column: 2; grid-row: 1; }

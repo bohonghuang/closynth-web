@@ -11,36 +11,47 @@
   <body>
     <header class="topbar">
       <div class="topline">
+        <div class="transport">
+          <button id="play" type="button" disabled aria-label="Play" title="Play · right-click for Synth">▶</button>
+          <output id="phase" class="sr-only" aria-live="polite">STOP</output>
+        </div>
         <h1>Closynth</h1>
         <input id="file" type="file" aria-label="Open music file" hidden>
         <button id="playlist-toggle" type="button" aria-controls="playlist" aria-expanded="false">Playlist</button>
-        <div class="transport">
-          <button id="play" type="button" disabled aria-label="Play" title="Play · right-click for Synth">▶</button>
-          <button id="resume-audio" type="button" hidden>Resume audio</button>
-          <output id="phase" class="sr-only" aria-live="polite">STOP</output>
-        </div>
-        <span class="metrics"><b id="bpm">–</b> BPM</span>
+        <div class="numeric"><label for="bpm">BPM</label><output id="bpm" class="numeric-field">–</output></div>
         <button id="settings-toggle" type="button" aria-controls="settings" aria-expanded="false">Settings</button>
         <fieldset id="settings" class="settings" aria-label="Engine settings" disabled>
           <div class="numeric">
             <label for="speed">Speed</label>
-            <button id="speed-down" type="button" aria-label="Decrease speed">−</button>
-            <input id="speed" type="text" inputmode="decimal" value="1.00" autocomplete="off">
-            <button id="speed-up" type="button" aria-label="Increase speed">+</button>
+            <div class="numeric-editor">
+              <input id="speed" class="numeric-field" type="text" inputmode="decimal" value="1.00" autocomplete="off">
+              <div class="steppers">
+                <button id="speed-up" type="button" aria-label="Increase speed">+</button>
+                <button id="speed-down" type="button" aria-label="Decrease speed">−</button>
+              </div>
+            </div>
           </div>
           <div class="numeric">
             <label for="rate">Sample rate</label>
-            <button id="rate-down" type="button" aria-label="Decrease sample rate">−</button>
-            <input id="rate" type="text" inputmode="numeric" value="32000" autocomplete="off">
-            <button id="rate-up" type="button" aria-label="Increase sample rate">+</button>
+            <div class="numeric-editor">
+              <input id="rate" class="numeric-field" type="text" inputmode="numeric" value="32000" autocomplete="off">
+              <div class="steppers">
+                <button id="rate-up" type="button" aria-label="Increase sample rate">+</button>
+                <button id="rate-down" type="button" aria-label="Decrease sample rate">−</button>
+              </div>
+            </div>
           </div>
           <div class="numeric">
             <label for="fps">Engine FPS</label>
-            <button id="fps-down" type="button" aria-label="Decrease engine FPS">−</button>
-            <input id="fps" type="text" inputmode="numeric" value="60" autocomplete="off">
-            <button id="fps-up" type="button" aria-label="Increase engine FPS">+</button>
+            <div class="numeric-editor">
+              <input id="fps" class="numeric-field" type="text" inputmode="numeric" value="60" autocomplete="off">
+              <div class="steppers">
+                <button id="fps-up" type="button" aria-label="Increase engine FPS">+</button>
+                <button id="fps-down" type="button" aria-label="Decrease engine FPS">−</button>
+              </div>
+            </div>
           </div>
-          <label class="resampler">Resampler <select id="resampler"><option>nearest</option></select></label>
+          <label class="resampler">Resampler <select id="resampler"><option value="nearest">NEAREST</option></select></label>
         </fieldset>
       </div>
       <p id="error" role="alert" hidden></p>
@@ -48,7 +59,7 @@
     <main class="workspace">
       <div id="playlist-backdrop" class="playlist-backdrop" hidden></div>
       <section id="playlist" class="panel playlist" aria-labelledby="playlist-title">
-        <div class="panel-heading"><h2 id="playlist-title">Playlist</h2><button id="filename" class="truncate" type="button">Open file</button><button id="playlist-close" type="button" aria-label="Close playlist">Close</button></div>
+        <div class="panel-heading"><h2 id="playlist-title">Playlist</h2><button id="filename" class="truncate" type="button" title="Open file">no file</button><button id="playlist-close" type="button" aria-label="Close playlist">Close</button></div>
         <div class="search">
           <input id="search" type="search" aria-label="Search songs" placeholder="Search songs" autocomplete="off" disabled>
           <button id="search-clear" type="button" disabled>Clear search</button>

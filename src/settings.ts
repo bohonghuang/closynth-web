@@ -60,7 +60,7 @@ export class SettingsControls {
   }
 
   setOptions(names: string[]) {
-    this.resampler.replaceChildren(...names.map(name => new Option(name, name)));
+    this.resampler.replaceChildren(...names.map(name => new Option(name.toUpperCase(), name)));
     this.resampler.value = this.settings.resampler;
   }
 

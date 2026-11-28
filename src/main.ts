@@ -146,7 +146,8 @@ function failOpen(error: string) {
   pending = undefined;
   worker?.terminate();
   worker = undefined;
-  filename.textContent = name;
+  filename.textContent = 'no file';
+  filename.title = 'Open file';
   showError(`Cannot open ${name}: ${error}`);
   updateControls();
 }
@@ -194,7 +195,6 @@ function workerMessage(message: WorkerMessage) {
   if (message.audio === 'replace' && pending?.type !== 'pause') attachAudio();
   if (message.opened) {
     loaded = true;
-    filename.textContent = name;
     playlist.setSongs(message.opened.songs);
     controls.setOptions(message.opened.resamplers);
   }
@@ -229,8 +229,9 @@ async function openFile(file: File) {
   loaded = false;
   catalogs.clear();
   name = file.name;
-  filename.textContent = `Loading ${name}…`;
-  filename.title = name;
+  const path = file.webkitRelativePath || name;
+  filename.textContent = path;
+  filename.title = path;
   showError('');
   panels.clear();
   playlist.setSongs([]);
