@@ -302,7 +302,7 @@ function draw() {
 requestAnimationFrame(draw);
 
 play.addEventListener('click', () => {
-  if (state.phase === 'SYNTH') { void transport('pause'); return; }
+  if (state.phase === 'SYNTH') { void transport('play'); return; }
   if (activeEpoch && audio.suspended) {
     const epoch = activeEpoch;
     void audio.unlock().catch(error => audioFailed(epoch, `Cannot resume audio: ${reason(error)}`));
@@ -310,5 +310,5 @@ play.addEventListener('click', () => {
   }
   void transport(state.phase === 'PLAY' ? 'pause' : 'play');
 });
-secondaryAction(play, () => { void transport(state.phase === 'SYNTH' ? 'pause' : 'synth'); });
+secondaryAction(play, () => { void transport(state.phase === 'SYNTH' ? 'play' : 'synth'); });
 window.addEventListener('pagehide', () => { worker?.terminate(); audio.close(); });
