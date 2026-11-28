@@ -214,6 +214,17 @@
     (closynth::channel-release-all-voices channel))
   nil)
 
+(defun note-on (index key velocity)
+  (with-live-settings (*session*)
+    (let* ((player (session-player *session*))
+           (*bpm* (player-bpm player))
+           (channel (aref (player-channels player) index)))
+      (if (channel-note-on channel key (float velocity 1.0)) t :false))))
+
+(defun note-off (index key)
+  (channel-note-off (aref (player-channels (session-player *session*)) index) key)
+  nil)
+
 (defun set-channel (action index)
   (let ((disabled (session-disabled *session*)) (indices (session-channels *session*)))
     (flet ((toggle (i) (if (gethash i disabled) (remhash i disabled) (setf (gethash i disabled) t))))
@@ -313,7 +324,7 @@
                "channelFields" (session-channel-fields session) "channels" channels
                "tracks" (coerce (nreverse tracks) 'vector))))
 
-(defun render-into (pcm synth)
+(defun render-into (pcm synth &optional keep-alive)
   (let* ((session *session*) (player (session-player session)))
     (with-live-settings (session synth)
       (player-tick player)
@@ -323,7 +334,7 @@
         (loop for i below (session-frame-size session) for j from 0 by 2 do
           (js:set pcm j (aref left i))
           (js:set pcm (1+ j) (aref right i))))
-      (if (and (not synth) (player-end-p player)) t :false))))
+      (if (and (not synth) (not keep-alive) (player-end-p player)) t :false))))
 
 (js:export "openFile" #'open-file)
 (js:export "selectSong" #'select-song)
@@ -331,6 +342,8 @@
 (js:export "configure" #'configure)
 (js:export "enterSynth" #'enter-synth)
 (js:export "setChannel" #'set-channel)
+(js:export "noteOn" #'note-on)
+(js:export "noteOff" #'note-off)
 (js:export "stepTrack" #'step-track)
 (js:export "jumpTrack" #'jump-track)
 (js:export "snapshot" #'snapshot)

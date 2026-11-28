@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { AudioEpoch } from './audio-clock.ts';
-import { defaults, reason, type Engine, type OpenResult, type Request, type State, type WorkerMessage } from './protocol.ts';
+import { defaults, reason, type Engine, type OpenResult, type PianoNote, type Request, type State, type WorkerMessage } from './protocol.ts';
 import { VisualGrid } from './visual-clock.ts';
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
@@ -13,6 +13,14 @@ let audioEpoch: AudioEpoch | undefined;
 let visualGrid: VisualGrid | undefined;
 let awaitingAudio = false;
 let lastEpoch = 0;
+const pianoQueue = new Map<number, PianoNote[]>();
+const heldKeys = new Map<number, number>();
+
+function releasePiano() {
+  pianoQueue.clear();
+  for (const [channel, key] of heldKeys) engine.noteOff(channel, key);
+  heldKeys.clear();
+}
 
 function post(message: WorkerMessage) { scope.postMessage(message); }
 function live() { return state.phase === 'PLAY' || state.phase === 'SYNTH'; }
@@ -68,7 +76,18 @@ function attach(request: Extract<Request, { type: 'attachAudio' }>) {
   lastEpoch = epoch;
   const grid = visualGrid = new VisualGrid(state.settings.sampleRate, state.settings.fps);
   audioEpoch = new AudioEpoch(port, frameSize, state.settings.fps, state.settings.sampleRate, deviceRate, {
-    render: pcm => engine.renderInto(pcm, state.phase === 'SYNTH'),
+    render: pcm => {
+      // Render each crossed key before its release, even when one mouse event
+      // spans several keys or the pointer is released during audio startup.
+      for (const [channel, notes] of pianoQueue) {
+        const note = notes.shift();
+        if (!notes.length) pianoQueue.delete(channel);
+        const key = heldKeys.get(channel);
+        if (key !== undefined) { engine.noteOff(channel, key); heldKeys.delete(channel); }
+        if (note && engine.noteOn(channel, note.key, note.velocity)) heldKeys.set(channel, note.key);
+      }
+      return engine.renderInto(pcm, state.phase === 'SYNTH', heldKeys.size !== 0 || pianoQueue.size !== 0);
+    },
     slice: (start, end, expired) => {
       if (grid.coversTick(end) && !expired) {
         post({ type: 'snapshot', sessionId, epoch, frame: start, snapshot: captureSnapshot() });
@@ -88,6 +107,7 @@ function attach(request: Extract<Request, { type: 'attachAudio' }>) {
     error: error => {
       post({ type: 'error', sessionId, requestId: null, epoch, reason: reason(error) });
       detach();
+      releasePiano();
       state.phase = 'PAUSE';
     },
   });
@@ -109,6 +129,7 @@ function control(request: Exclude<Request, { type: 'open' }>) {
       break;
     }
     case 'pause':
+      releasePiano();
       detach();
       state.phase = 'PAUSE';
       audio = 'detach';
@@ -116,6 +137,7 @@ function control(request: Exclude<Request, { type: 'open' }>) {
       break;
     case 'synth':
       if (state.draining) break;
+      releasePiano();
       if (state.ended) { engine.resetSong(); capture = true; }
       engine.enterSynth();
       if (!live()) audio = 'replace';
@@ -125,6 +147,7 @@ function control(request: Exclude<Request, { type: 'open' }>) {
     case 'selectSong': {
       if (request.index === state.selected) break;
       const wasPlaying = state.phase === 'PLAY';
+      releasePiano();
       engine.selectSong(request.index);
       detach();
       state.selected = request.index;
@@ -151,6 +174,14 @@ function control(request: Exclude<Request, { type: 'open' }>) {
       engine.setChannel(request.action, request.index);
       capture = !live();
       break;
+    case 'pianoNotes': {
+      if (live() && !state.draining) {
+        const queued = pianoQueue.get(request.channel);
+        if (queued) for (const note of request.notes) queued.push(note);
+        else pianoQueue.set(request.channel, request.notes);
+      }
+      return;
+    }
     case 'jumpTrack':
       engine.jumpTrack(request.index, request.position, request.emit);
       capture = !live();

@@ -43,6 +43,9 @@ export interface Snapshot {
 export type ChannelAction = 'mute' | 'solo' | 'invert';
 export type Phase = 'STOP' | 'PLAY' | 'PAUSE' | 'SYNTH';
 
+// A new key releases the previous key on that piano; null only releases it.
+export type PianoNote = { key: number; velocity: number } | null;
+
 export interface Engine {
   openFile(name: string, bytes: ArrayBuffer, settings: Settings): OpenResult;
   selectSong(index: number): void;
@@ -50,10 +53,12 @@ export interface Engine {
   configure(settings: Settings): number;
   enterSynth(): void;
   setChannel(action: ChannelAction, index: number): void;
+  noteOn(channel: number, key: number, velocity: number): boolean;
+  noteOff(channel: number, key: number): void;
   stepTrack(index: number, delta: -1 | 1, emit: boolean): void;
   jumpTrack(index: number, position: number, emit: boolean): void;
   snapshot(previewRows: number): Snapshot;
-  renderInto(pcm: Float32Array<ArrayBuffer>, synth: boolean): boolean;
+  renderInto(pcm: Float32Array<ArrayBuffer>, synth: boolean, keepAlive?: boolean): boolean;
 }
 
 export type Command =
@@ -62,6 +67,7 @@ export type Command =
   | { type: 'selectSong'; index: number }
   | { type: 'configure'; settings: Settings }
   | { type: 'setChannel'; action: ChannelAction; index: number }
+  | { type: 'pianoNotes'; channel: number; notes: PianoNote[] }
   | { type: 'stepTrack'; index: number; delta: -1 | 1; emit: boolean }
   | { type: 'jumpTrack'; index: number; position: number; emit: boolean }
   | { type: 'attachAudio'; epoch: number; port: MessagePort; deviceRate: number };

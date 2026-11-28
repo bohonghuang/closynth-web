@@ -1,11 +1,13 @@
 import { element } from './dom.ts';
-import type { ChannelAction, ChannelState, KeyWords, Snapshot, TrackState } from './protocol.ts';
+import { blackHalf, blackHeightRatio, pianoKey, pianoKeys, pianoVelocity, tracePiano, whites, type PianoPoint } from './piano-keys.ts';
+import type { ChannelAction, ChannelState, KeyWords, PianoNote, Snapshot, TrackState } from './protocol.ts';
 import { secondaryAction } from './secondary-action.ts';
 
 type Actions = {
   channel(action: ChannelAction, index: number): void;
   step(index: number, delta: -1 | 1, emit: boolean): void;
   jump(index: number, position: number, emit: boolean): void;
+  piano(index: number, notes: PianoNote[]): void;
 };
 
 function button(label: string, className: string, click: () => void): HTMLButtonElement {
@@ -43,29 +45,71 @@ function span(className: string, label = ''): HTMLSpanElement {
   return node;
 }
 
-// Positions are measured in white-key units. Draw white highlights around
-// the adjacent black keys, leaving their cached silhouettes intact.
-const blackHalf = 0.3;
-let whites = 0;
-const pianoKeys = Array.from({ length: 128 }, (_, key) => {
-  const black = [1, 3, 6, 8, 10].includes(key % 12);
-  const x = whites;
-  if (!black) whites++;
-  return { x, black };
-});
-
 class Piano {
   readonly canvas = document.createElement('canvas');
   private readonly context = this.canvas.getContext('2d')!;
   private readonly background = new OffscreenCanvas(1, 1);
   private readonly backgroundContext = this.background.getContext('2d')!;
   private keys: KeyWords = [0, 0, 0, 0];
+  busy = false;
+  private pointer?: { id: number; point: PianoPoint; key: number | null };
 
-  constructor(index: number) {
+  constructor(index: number, private readonly notes: (notes: PianoNote[]) => void) {
     this.canvas.className = 'piano';
     this.canvas.id = `piano-${index}`;
     this.canvas.setAttribute('role', 'img');
     this.canvas.setAttribute('aria-label', `Channel ${index} keyboard`);
+    this.canvas.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || this.busy || this.pointer) return;
+      const rect = this.canvas.getBoundingClientRect();
+      const point = { x: (event.clientX - rect.left) * whites / rect.width, y: (event.clientY - rect.top) / rect.height };
+      const key = pianoKey(point.x, point.y);
+      if (key === null) return;
+      event.preventDefault();
+      this.canvas.setPointerCapture(event.pointerId);
+      this.pointer = { id: event.pointerId, point, key };
+      this.notes([{ key, velocity: pianoVelocity(key, point.y) }]);
+    });
+    this.canvas.addEventListener('pointermove', event => this.move(event));
+    this.canvas.addEventListener('pointerup', event => {
+      if (this.pointer?.id !== event.pointerId) return;
+      this.move(event, true);
+      this.release();
+    });
+    for (const type of ['pointercancel', 'lostpointercapture'] as const) {
+      this.canvas.addEventListener(type, event => { if (this.pointer?.id === event.pointerId) this.release(); });
+    }
+  }
+
+  release(): void {
+    const pointer = this.pointer;
+    if (!pointer) return;
+    this.pointer = undefined;
+    if (this.canvas.hasPointerCapture(pointer.id)) this.canvas.releasePointerCapture(pointer.id);
+    if (pointer.key !== null) this.notes([null]);
+  }
+
+  private move(event: PointerEvent, end = false): void {
+    const pointer = this.pointer;
+    if (!pointer || pointer.id !== event.pointerId) return;
+    const { left, top, width, height } = this.canvas.getBoundingClientRect();
+    const notes: PianoNote[] = [];
+    const visit = (key: number | null, y: number) => {
+      if (pointer.key === key) return;
+      pointer.key = key;
+      notes.push(key === null ? null : { key, velocity: pianoVelocity(key, y) });
+    };
+    for (const sample of event.getCoalescedEvents?.() ?? []) this.traceSample(pointer, sample, left, top, width, height, visit);
+    this.traceSample(pointer, event, left, top, width, height, visit);
+    if (end) visit(null, 0);
+    if (notes.length) this.notes(notes);
+  }
+
+  private traceSample(pointer: NonNullable<Piano['pointer']>, event: PointerEvent, left: number, top: number,
+                      width: number, height: number, visit: (key: number | null, y: number) => void): void {
+    const point = { x: (event.clientX - left) * whites / width, y: (event.clientY - top) / height };
+    tracePiano(pointer.point, point, visit);
+    pointer.point = point;
   }
 
   resize(width: number, height: number): void {
@@ -74,7 +118,7 @@ class Piano {
     this.canvas.height = this.background.height = height;
     const ctx = this.backgroundContext;
     const unit = width / whites;
-    const blackHeight = height / 2;
+    const blackHeight = height * blackHeightRatio;
     ctx.fillStyle = '#686277';
     ctx.fillRect(0, 0, width, height);
     ctx.fillStyle = '#eeeaf4';
@@ -100,7 +144,7 @@ class Piano {
     if (width === 1 && height === 1) return; // Not yet measured.
     const ctx = this.context;
     const unit = width / whites;
-    const blackHeight = height / 2;
+    const blackHeight = height * blackHeightRatio;
     ctx.drawImage(this.background, 0, 0);
     for (let word = 0; word < 4; word++) {
       for (let bits = this.keys[word]; bits !== 0; bits &= bits - 1) {
@@ -134,7 +178,7 @@ class ChannelRow {
     const label = String(index).padStart(2, '0');
     this.node.id = `channel-${index}`;
     this.node.className = 'channel-line';
-    this.piano = new Piano(index);
+    this.piano = new Piano(index, notes => actions.piano(index, notes));
     this.pick = button(label, 'channel-pick channel-number', () => actions.channel('mute', index));
     secondaryAction(this.pick, () => actions.channel('solo', index));
     this.pick.setAttribute('aria-label', `Mute channel ${index}`);
@@ -169,6 +213,7 @@ class ChannelRow {
 
   setBusy(busy: boolean): void {
     disabled(this.pick, busy);
+    this.piano.busy = busy;
   }
 }
 
@@ -364,7 +409,10 @@ export class Panels {
         this.pianos.set(row.piano.canvas, row.piano);
         this.resize.observe(row.piano.canvas, { box: 'device-pixel-content-box' });
         return row;
-      }, (row) => this.resize.unobserve(row.piano.canvas));
+      }, (row) => {
+        row.piano.release();
+        this.resize.unobserve(row.piano.canvas);
+      });
       this.channelsEmpty.hidden = this.channels.length !== 0;
       this.channelFields.hidden = this.channels.length === 0;
     }
@@ -390,6 +438,7 @@ export class Panels {
 
   clear(): void {
     this.resetScroll();
+    this.releasePianos();
     this.resize.disconnect();
     for (const row of this.tracks) row.dispose();
     this.channels = [];
@@ -406,6 +455,10 @@ export class Panels {
     this.tracksEmpty.hidden = false;
     showText(this.bpm, '–');
     showText(this.liveVoices, '0');
+  }
+
+  releasePianos(): void {
+    for (const row of this.channels) row.piano.release();
   }
 
   resetScroll(): void {

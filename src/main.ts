@@ -41,9 +41,31 @@ const catalogs = new Map<number, string[]>();
 const timeline = new VisualTimeline();
 const audio = new AudioDevice(updateControls, audioFailed);
 
+type PianoCommand = Extract<Command, { type: 'pianoNotes' }>;
+let pianoStartup: PianoCommand[] | undefined;
+
+function playPiano(channel: number, notes: PianoCommand['notes']) {
+  if (!loaded || state.draining) return;
+  const command: PianoCommand = { type: 'pianoNotes', channel, notes };
+  if (pianoStartup) { pianoStartup.push(command); return; }
+  if (state.phase === 'PLAY' || state.phase === 'SYNTH' || pending?.type === 'synth') {
+    if (activeEpoch && audio.suspended && notes.some(Boolean)) {
+      const epoch = activeEpoch;
+      void audio.unlock().catch(error => audioFailed(epoch, `Cannot resume audio: ${reason(error)}`));
+    }
+    send(command);
+  } else if (!pending && notes.some(Boolean)) {
+    // Unlock from the pointer gesture. The Worker will render the whole gesture
+    // in order, including a release that arrives before the device is ready.
+    pianoStartup = [command];
+    void transport('synth');
+  }
+}
+
 const panels = new Panels({ channel: (action, index) => send({ type: 'setChannel', action, index }),
   step: (index, delta, emit) => send({ type: 'stepTrack', index, delta, emit }),
-  jump: (index, position, emit) => send({ type: 'jumpTrack', index, position, emit }) });
+  jump: (index, position, emit) => send({ type: 'jumpTrack', index, position, emit }),
+  piano: playPiano });
 const playlist = new Playlist(index => {
   playlist.setError('');
   structural({ type: 'selectSong', index });
@@ -79,6 +101,7 @@ function send(message: Command, id = ++requestId, transfer: Transferable[] = [])
 
 function structural(message: Command) {
   if (!loaded || pending) return;
+  if (message.type === 'selectSong') panels.releasePianos();
   showError('');
   const id = ++requestId;
   pending = { id, type: message.type };
@@ -89,11 +112,13 @@ function structural(message: Command) {
 async function transport(type: 'play' | 'pause' | 'synth') {
   if (!loaded || pending) return;
   if (type === 'pause') {
+    panels.releasePianos();
     detachAudio();
     structural({ type });
     return;
   }
   if (state.draining) return;
+  if (type === 'synth' && !pianoStartup) panels.releasePianos();
   showError('');
   const id = ++requestId;
   const session = sessionId;
@@ -101,9 +126,16 @@ async function transport(type: 'play' | 'pause' | 'synth') {
   updateControls();
   try {
     await audio.unlock();
-    if (session === sessionId && pending?.id === id) send({ type }, id);
+    if (session !== sessionId || pending?.id !== id) return;
+    send({ type }, id);
+    if (type === 'synth' && pianoStartup) {
+      for (const command of pianoStartup) send(command);
+      pianoStartup = undefined;
+    }
   } catch (error) {
     if (session !== sessionId || pending?.id !== id) return;
+    panels.releasePianos();
+    pianoStartup = undefined;
     pending = undefined;
     showError(`Cannot start audio: ${reason(error)}`);
     updateControls();
@@ -120,6 +152,7 @@ function detachAudio() {
 
 function audioFailed(epoch: number, message: string) {
   if (epoch !== activeEpoch) return;
+  panels.releasePianos();
   detachAudio();
   showError(message);
   if (loaded) {
@@ -192,7 +225,10 @@ function workerMessage(message: WorkerMessage) {
     return;
   }
   state = message;
-  if (message.audio === 'detach') detachAudio();
+  if (message.audio === 'detach') {
+    panels.releasePianos();
+    detachAudio();
+  }
   if (message.audio === 'replace' && pending?.type !== 'pause') attachAudio();
   if (message.opened) {
     loaded = true;
@@ -215,6 +251,8 @@ function workerFailed(event: ErrorEvent) {
   detachAudio();
   pending = undefined;
   loaded = false;
+  pianoStartup = undefined;
+  panels.releasePianos();
   worker?.terminate();
   worker = undefined;
   state = { ...state, phase: 'STOP', ended: false, draining: false };
@@ -224,6 +262,7 @@ function workerFailed(event: ErrorEvent) {
 
 async function openFile(file: File) {
   const session = ++sessionId;
+  pianoStartup = undefined;
   detachAudio();
   worker?.terminate();
   worker = undefined;
@@ -311,4 +350,5 @@ play.addEventListener('click', () => {
   void transport(state.phase === 'PLAY' ? 'pause' : 'play');
 });
 secondaryAction(play, () => { void transport(state.phase === 'SYNTH' ? 'play' : 'synth'); });
+window.addEventListener('blur', () => panels.releasePianos());
 window.addEventListener('pagehide', () => { worker?.terminate(); audio.close(); });

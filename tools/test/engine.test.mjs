@@ -96,6 +96,37 @@ test('real ROM, transport state, channel overrides and rate retuning', () => {
   assert.deepEqual(player.snapshot(4).tracks.map(track => track.position), frozen);
 });
 
+test('manual piano notes use channel instruments, velocity and note-off', () => {
+  const player = engine();
+  const opened = player.openFile('pokeemerald.gba', bytes, settings);
+  const song = opened.songs.indexOf('390');
+  const pcm = new Float32Array(opened.frameSize * 2);
+  const key = 60;
+  const channel = 1;
+  const sounding = () => !!(player.snapshot(0).channels[channel].keys[key >>> 5] & (1 << (key & 31)));
+
+  function audition(velocity) {
+    player.selectSong(song);
+    const events = player.snapshot(-1).tracks.find(track => track.index === channel).rows;
+    player.jumpTrack(channel, events.indexOf('PROGRAM-CHANGE'), true);
+    assert.equal(player.noteOn(channel, key, velocity), true);
+    let peak = 0;
+    for (let i = 0; i < 8; i++) {
+      player.renderInto(pcm, true);
+      for (const sample of pcm) peak = Math.max(peak, Math.abs(sample));
+    }
+    assert.ok(sounding());
+    player.noteOff(channel, key);
+    for (let i = 0; i < 90 && sounding(); i++) player.renderInto(pcm, true);
+    assert.equal(sounding(), false);
+    return peak;
+  }
+
+  const soft = audition(.25);
+  const hard = audition(.9);
+  assert.ok(soft > 0 && hard > soft, `soft=${soft}, hard=${hard}`);
+});
+
 test('empty, unknown and unavailable backends do not open', () => {
   assert.throws(() => engine().openFile('empty.gba', new Uint8Array(0).buffer, settings));
   assert.throws(() => engine().openFile('valid.unknown', bytes, settings), /Unrecognized file format/);

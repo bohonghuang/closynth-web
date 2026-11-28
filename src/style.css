@@ -94,7 +94,7 @@ h2 { font-size: 1rem; color: var(--accent); }
 .channel-line .channel-number { color: var(--active); white-space: nowrap; font: .82rem var(--mono); inline-size: var(--button-size); block-size: var(--button-size); min-block-size: 0; padding: 0; touch-action: manipulation; }
 .channel-line.is-muted .channel-number { color: var(--danger); }
 .channel-line.is-solo .channel-number { border-color: var(--active); }
-.channel-line .piano { display: block; inline-size: 100%; min-inline-size: 0; block-size: calc(var(--button-size) - 2px); }
+.channel-line .piano { display: block; inline-size: 100%; min-inline-size: 0; block-size: calc(var(--button-size) - 2px); touch-action: none; cursor: pointer; }
 .channel-fields, .channel-extra { display: none; }
 .track-scroll { min-inline-size: 0; }
 .track-list { display: grid; gap: .4rem; padding: .45rem; min-inline-size: 0; }
