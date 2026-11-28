@@ -6,7 +6,7 @@ import { VisualGrid } from './visual-clock.ts';
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 let sessionId: number;
 let engine: Engine;
-let rows = 4;
+const catalogs = new Map<number, string[]>();
 let frameSize = 0;
 let state: State = { phase: 'STOP', ended: false, draining: false, selected: 0, settings: { ...defaults } };
 let audioEpoch: AudioEpoch | undefined;
@@ -25,10 +25,19 @@ function detach() {
   state.draining = false;
 }
 
+function captureSnapshot() {
+  const snapshot = engine.snapshot(-1);
+  for (const track of snapshot.tracks) {
+    if (track.rows === catalogs.get(track.index)) track.rows = [];
+    else catalogs.set(track.index, track.rows);
+  }
+  return snapshot;
+}
+
 function publish(requestId: number | null, audio: 'keep' | 'replace' | 'detach', capture: boolean,
                  opened?: OpenResult, epoch?: number) {
   post({ type: 'state', sessionId, requestId, audio, ...state, epoch,
-    ...(capture ? { snapshot: engine.snapshot(rows) } : {}), ...(opened ? { opened } : {}) });
+    ...(capture ? { snapshot: captureSnapshot() } : {}), ...(opened ? { opened } : {}) });
 }
 
 // The copied host comes from the deployment's runtime asset URL.
@@ -42,7 +51,6 @@ async function open(request: Extract<Request, { type: 'open' }>) {
     engine = loadSync(request.module).exports;
     const opened = engine.openFile(request.file.name, bytes, request.settings);
     state.settings = request.settings;
-    rows = request.previewRows;
     frameSize = opened.frameSize;
     publish(request.requestId, 'detach', true, opened);
   } catch (error) {
@@ -63,7 +71,7 @@ function attach(request: Extract<Request, { type: 'attachAudio' }>) {
     render: pcm => engine.renderInto(pcm, state.phase === 'SYNTH'),
     slice: (start, end, expired) => {
       if (grid.coversTick(end) && !expired) {
-        post({ type: 'snapshot', sessionId, epoch, frame: start, snapshot: engine.snapshot(rows) });
+        post({ type: 'snapshot', sessionId, epoch, frame: start, snapshot: captureSnapshot() });
       }
     },
     health: (sourceFrame, underrunFrames, peak) => post({ type: 'health', sessionId, epoch, sourceFrame, underrunFrames, peak }),
@@ -106,20 +114,12 @@ function control(request: Exclude<Request, { type: 'open' }>) {
       audio = 'detach';
       capture = true;
       break;
-    case 'stop':
-      detach();
-      state.phase = 'PAUSE';
-      engine.resetSong();
-      state.phase = 'STOP';
-      state.ended = false;
-      audio = 'detach';
-      capture = true;
-      break;
     case 'synth':
       if (state.draining) break;
       if (state.phase === 'SYNTH') {
         state.phase = 'PLAY';
       } else {
+        if (state.ended) { engine.resetSong(); capture = true; }
         engine.enterSynth();
         if (!live()) audio = 'replace';
         state.phase = 'SYNTH';
@@ -159,10 +159,6 @@ function control(request: Exclude<Request, { type: 'open' }>) {
       engine.stepTrack(request.index, request.delta, request.emit);
       capture = !live();
       break;
-    case 'previewRows':
-      rows = request.rows;
-      capture = !live();
-      break;
     case 'attachAudio':
       attach(request);
       break;
@@ -177,6 +173,5 @@ scope.addEventListener('message', ({ data }: MessageEvent<Request>) => {
   try { control(data); }
   catch (error) {
     post({ type: 'error', sessionId, requestId: data.requestId, reason: reason(error) });
-    if (data.type === 'stop') publish(null, 'detach', false);
   }
 });

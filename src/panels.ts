@@ -1,5 +1,6 @@
 import { element } from './dom.ts';
 import type { ChannelAction, ChannelState, KeyWords, Snapshot, TrackState } from './protocol.ts';
+import { secondaryAction } from './secondary-action.ts';
 
 type Actions = {
   channel(action: ChannelAction, index: number): void;
@@ -123,34 +124,29 @@ class ChannelRow {
   readonly node = document.createElement('li');
   readonly piano: Piano;
   private readonly pick: HTMLButtonElement;
-  private readonly mute: HTMLButtonElement;
-  private readonly solo: HTMLButtonElement;
   private readonly voices = span('channel-extra');
   private readonly voiceText = textIn(this.voices);
   private readonly fields: Text[] = [];
   private enabled = true;
 
-  constructor(readonly index: number, actions: Actions, select: (index: number) => void) {
-    const label = `[${String(index).padStart(2, '0')}]`;
+  constructor(readonly index: number, actions: Actions) {
+    const label = String(index).padStart(2, '0');
     this.node.id = `channel-${index}`;
     this.node.className = 'channel-line';
     this.piano = new Piano(index);
-    this.pick = button(label, 'channel-pick channel-number', () => select(index));
-    this.mute = button('Mute', 'channel-action channel-extra', () => actions.channel('mute', index));
-    this.solo = button('Solo', 'channel-action channel-extra', () => actions.channel('solo', index));
-    this.pick.setAttribute('aria-label', `Select channel ${index}`);
-    this.mute.setAttribute('aria-label', `Mute channel ${index}`);
-    this.solo.setAttribute('aria-label', `Solo channel ${index}`);
-    this.node.append(span('channel-static-number channel-number', label), this.pick, this.piano.canvas,
-      this.voices, this.mute, this.solo);
-    this.select(false);
+    this.pick = button(label, 'channel-pick channel-number', () => actions.channel('mute', index));
+    secondaryAction(this.pick, () => actions.channel('solo', index));
+    this.pick.setAttribute('aria-label', `Mute channel ${index}`);
+    this.pick.title = `Channel ${index} · click to mute · right-click, hold, or Shift+Enter to solo`;
+    pressed(this.pick, false);
+    this.node.append(this.pick, this.piano.canvas, this.voices);
   }
 
   setFields(count: number): void {
     while (this.fields.length > count) this.fields.pop()!.parentElement!.remove();
     while (this.fields.length < count) {
       const field = span('channel-extra');
-      this.node.insertBefore(field, this.mute);
+      this.node.append(field);
       this.fields.push(textIn(field));
     }
   }
@@ -160,8 +156,8 @@ class ChannelRow {
       this.enabled = state.enabled;
       this.node.classList.toggle('is-muted', !state.enabled);
     }
-    pressed(this.mute, !state.enabled);
-    pressed(this.solo, state.enabled && sole);
+    pressed(this.pick, !state.enabled);
+    this.node.classList.toggle('is-solo', state.enabled && sole);
     this.piano.apply(state.keys);
     showText(this.voiceText, String(state.voiceCount));
     for (let i = 0; i < this.fields.length; i++) {
@@ -170,96 +166,119 @@ class ChannelRow {
     }
   }
 
-  select(selected: boolean): void {
-    pressed(this.pick, selected);
-  }
-
   setBusy(busy: boolean): void {
     disabled(this.pick, busy);
-    disabled(this.mute, busy);
-    disabled(this.solo, busy);
   }
 }
 
-const steps = [
-  ['Previous event', -1, false],
-  ['Next event', 1, false],
-  ['Emit & previous', -1, true],
-  ['Emit & next', 1, true],
-] as const;
+const eventHeight = 22;
 
 class TrackRow {
   readonly node = document.createElement('article');
-  private readonly pick: HTMLButtonElement;
   private readonly count = document.createElement('p');
   private readonly countText = textIn(this.count);
   private readonly events = document.createElement('div');
+  private readonly extent = document.createElement('div');
+  private readonly window = document.createElement('div');
   private readonly fill = span('event-fill');
-  private readonly rows: Text[] = [];
-  private readonly controls = document.createElement('div');
+  private readonly visible: { node: HTMLDivElement; label: Text }[] = [];
   private readonly stepButtons: HTMLButtonElement[];
-  private total = 0;
+  private readonly resize: ResizeObserver;
+  private catalog: string[] = [];
   private position = -1;
-  private remaining = 0;
+  private serial = -1;
   private busy = false;
 
-  constructor(readonly index: number, actions: Actions, select: (index: number) => void) {
+  constructor(readonly index: number, actions: Actions) {
     this.node.id = `track-${index}`;
     this.node.className = 'track-card';
-    this.pick = button(`Track ${index}`, 'track-pick', () => select(index));
-    this.node.addEventListener('click', (event) => {
-      if (!this.busy && event.target instanceof Element && !event.target.closest('button, .event-actions')) select(index);
+    const header = document.createElement('header');
+    header.className = 'track-heading';
+    const title = document.createElement('h3');
+    title.textContent = `Track ${index}`;
+    this.stepButtons = ([-1, 1] as const).map(delta => {
+      const label = delta < 0 ? 'Previous event' : 'Next event';
+      const arrow = button(delta < 0 ? '‹' : '›', 'track-arrow', () => actions.step(index, delta, false));
+      arrow.setAttribute('aria-label', `${label}, Track ${index}`);
+      arrow.title = `${label} · right-click, hold, or Shift+Enter to emit and step`;
+      secondaryAction(arrow, () => actions.step(index, delta, true));
+      return arrow;
     });
+    header.append(title, ...this.stepButtons);
     this.count.className = 'track-count';
     this.events.className = 'events';
-    this.controls.className = 'event-actions';
-    const current = document.createElement('div');
-    current.className = 'event current';
+    this.events.style.setProperty('--event-height', `${eventHeight}px`);
+    this.events.tabIndex = 0;
+    this.events.setAttribute('role', 'region');
+    this.events.setAttribute('aria-label', `Track ${index} events`);
+    this.extent.className = 'event-extent';
+    this.window.className = 'event-window';
     this.fill.setAttribute('aria-hidden', 'true');
-    current.append(this.fill);
-    this.rows.push(textIn(current));
-    this.events.append(current);
-    this.stepButtons = steps.map(([label, delta, emit]) => button(label, '', () => actions.step(index, delta, emit)));
-    this.controls.append(...this.stepButtons);
-    this.node.append(this.pick, this.count, this.events, this.controls);
-    this.select(false);
+    this.extent.append(this.window);
+    this.events.append(this.extent);
+    this.node.append(header, this.count, this.events);
+    this.events.addEventListener('scroll', this.renderWindow, { passive: true });
+    this.resize = new ResizeObserver(() => this.layout());
+    this.resize.observe(this.events);
     this.setBusy(false);
   }
 
   apply(state: TrackState): void {
-    if (this.position !== state.position || this.total !== state.total) {
-      this.position = state.position;
-      this.total = state.total;
-      showText(this.countText, `${state.position}/${state.total}`);
+    const catalogChanged = this.catalog !== state.rows;
+    const moved = catalogChanged || this.position !== state.position || this.serial !== state.eventSerial;
+    this.position = state.position;
+    this.serial = state.eventSerial;
+    if (catalogChanged) {
+      this.catalog = state.rows;
+      this.layout();
       this.setBusy(this.busy);
     }
-    const remaining = Math.min(1, Math.max(0, state.remaining));
-    if (this.remaining !== remaining) {
-      this.remaining = remaining;
-      this.fill.style.transform = `scaleX(${remaining})`;
+    if (moved) {
+      this.events.scrollTop = Math.min(Math.max(this.position, 0), Math.max(0, state.total - 1)) * eventHeight;
+      this.renderWindow();
     }
-    const count = Math.max(1, state.rows.length);
-    while (this.rows.length > count) this.rows.pop()!.parentElement!.remove();
-    while (this.rows.length < count) {
-      const event = document.createElement('div');
-      event.className = 'event';
-      this.events.append(event);
-      this.rows.push(textIn(event));
-    }
-    for (let i = 0; i < count; i++) showText(this.rows[i], state.rows[i] ?? '');
-  }
-
-  select(selected: boolean): void {
-    pressed(this.pick, selected);
-    this.node.classList.toggle('is-selected', selected);
-    this.controls.hidden = !selected;
+    showText(this.countText, `${state.position}/${state.total}`);
+    const scale = `scaleX(${state.remaining})`;
+    if (this.fill.style.transform !== scale) this.fill.style.transform = scale;
   }
 
   setBusy(busy: boolean): void {
     this.busy = busy;
-    disabled(this.pick, busy);
-    for (const button of this.stepButtons) disabled(button, busy || this.total === 0);
+    for (const arrow of this.stepButtons) disabled(arrow, busy || !this.catalog.length);
   }
+
+  dispose(): void {
+    this.resize.disconnect();
+  }
+
+  private layout(): void {
+    // Leave enough tail space for even the last event to align with the top.
+    this.extent.style.height = this.catalog.length
+      ? `${(this.catalog.length - 1) * eventHeight + Math.max(eventHeight, this.events.clientHeight)}px` : '';
+    this.renderWindow();
+  }
+
+  private readonly renderWindow = () => {
+    const first = Math.floor(this.events.scrollTop / eventHeight);
+    const count = Math.max(0, Math.min(this.catalog.length - first, Math.ceil(this.events.clientHeight / eventHeight) + 1));
+    this.window.style.transform = `translateY(${first * eventHeight}px)`;
+    while (this.visible.length > count) this.visible.pop()!.node.remove();
+    while (this.visible.length < count) {
+      const node = document.createElement('div');
+      node.className = 'event';
+      this.visible.push({ node, label: textIn(node) });
+      this.window.append(node);
+    }
+    this.fill.remove();
+    for (let i = 0; i < count; i++) {
+      const { node, label } = this.visible[i];
+      const index = first + i;
+      const current = index === this.position;
+      node.classList.toggle('current', current);
+      if (current) node.prepend(this.fill);
+      showText(label, this.catalog[index]);
+    }
+  };
 }
 
 type Row = { index: number; node: HTMLElement };
@@ -296,10 +315,7 @@ export class Panels {
   private readonly tracksEmpty = element('tracks-empty');
   private readonly trackScroll = element('track-scroll');
   private readonly channelScroll = this.channelList.parentElement!;
-  private readonly invert = element<HTMLButtonElement>('invert');
   private readonly bpm = element('bpm').firstChild as Text;
-  private readonly channelCount = element('channel-count').firstChild as Text;
-  private readonly trackCount = element('track-count').firstChild as Text;
   private readonly liveVoices = element('live-voices').firstChild as Text;
   private readonly pianos = new WeakMap<Element, Piano>();
   private readonly resize: ResizeObserver;
@@ -307,12 +323,9 @@ export class Panels {
   private tracks: TrackRow[] = [];
   private fields: readonly string[] = [];
   private width = 0;
-  private selectedChannel?: ChannelRow;
-  private selectedTrack?: TrackRow;
   private busy = false;
 
   constructor(private readonly actions: Actions) {
-    this.invert.addEventListener('click', () => actions.channel('invert', 0));
     this.resize = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const device = entry.devicePixelContentBoxSize?.[0];
@@ -326,33 +339,27 @@ export class Panels {
 
   apply(snapshot: Snapshot): void {
     showText(this.bpm, String(snapshot.bpm));
-    showText(this.channelCount, String(snapshot.channels.length));
-    showText(this.trackCount, String(snapshot.tracks.length));
     showText(this.liveVoices, String(snapshot.liveVoices));
 
     if (this.fields.length !== snapshot.channelFields.length ||
         this.fields.some((field, i) => field !== snapshot.channelFields[i])) {
       this.fields = snapshot.channelFields;
-      this.channelScroll.style.setProperty('--fields', String(this.fields.length));
-      this.channelScroll.style.setProperty('--field-columns', this.fields.length ? `repeat(${this.fields.length}, 3.65rem)` : '');
+      this.channelScroll.style.setProperty('--field-columns', this.fields.map(field => `max(4rem, ${field.length + 1}ch)`).join(' '));
       this.channelFields.replaceChildren(span('channel-extra', 'Channel'), span('channel-extra', 'Keyboard'),
-        span('channel-extra', 'Voices'), ...this.fields.map((field) => span('channel-extra', field)),
-        span('channel-extra'), span('channel-extra'));
+        span('channel-extra', 'Voices'), ...this.fields.map((field) => span('channel-extra', field)));
       for (const row of this.channels) row.setFields(this.fields.length);
     }
     if (!sameOrder(this.channels, snapshot.channels)) {
       this.channels = reconcile(this.channelList, this.channels, snapshot.channels, (index) => {
-        const row = new ChannelRow(index, this.actions, (i) => this.selectChannel(i));
+        const row = new ChannelRow(index, this.actions);
         row.setFields(this.fields.length);
         row.setBusy(this.busy);
         this.pianos.set(row.piano.canvas, row.piano);
         this.resize.observe(row.piano.canvas, { box: 'device-pixel-content-box' });
         return row;
       }, (row) => this.resize.unobserve(row.piano.canvas));
-      if (this.selectedChannel && !this.channels.includes(this.selectedChannel)) this.selectedChannel = undefined;
       this.channelsEmpty.hidden = this.channels.length !== 0;
       this.channelFields.hidden = this.channels.length === 0;
-      disabled(this.invert, this.busy || this.channels.length === 0);
     }
     let enabled = 0;
     for (const channel of snapshot.channels) if (channel.enabled && ++enabled === 2) break;
@@ -365,19 +372,19 @@ export class Panels {
     }
     if (!sameOrder(this.tracks, snapshot.tracks)) {
       this.tracks = reconcile(this.trackList, this.tracks, snapshot.tracks, (index) => {
-        const row = new TrackRow(index, this.actions, (i) => this.selectTrack(i));
+        const row = new TrackRow(index, this.actions);
         row.setBusy(this.busy);
         return row;
-      });
-      if (this.selectedTrack && !this.tracks.includes(this.selectedTrack)) this.selectedTrack = undefined;
+      }, (row) => row.dispose());
       this.tracksEmpty.hidden = this.tracks.length !== 0;
     }
     for (let i = 0; i < this.tracks.length; i++) this.tracks[i].apply(snapshot.tracks[i]);
   }
 
   clear(): void {
-    this.resetSelection();
+    this.resetScroll();
     this.resize.disconnect();
+    for (const row of this.tracks) row.dispose();
     this.channels = [];
     this.tracks = [];
     this.fields = [];
@@ -385,24 +392,16 @@ export class Panels {
     this.channelList.replaceChildren();
     this.trackList.replaceChildren();
     this.channelFields.replaceChildren();
-    this.channelScroll.style.removeProperty('--fields');
     this.channelScroll.style.removeProperty('--field-columns');
     this.trackList.style.removeProperty('--track-width');
     this.channelFields.hidden = true;
     this.channelsEmpty.hidden = false;
     this.tracksEmpty.hidden = false;
-    disabled(this.invert, true);
     showText(this.bpm, '–');
-    showText(this.channelCount, '0');
-    showText(this.trackCount, '0');
     showText(this.liveVoices, '0');
   }
 
-  resetSelection(): void {
-    this.selectedChannel?.select(false);
-    this.selectedTrack?.select(false);
-    this.selectedChannel = undefined;
-    this.selectedTrack = undefined;
+  resetScroll(): void {
     this.channelScroll.scrollTo(0, 0);
     this.trackScroll.scrollTo(0, 0);
   }
@@ -410,22 +409,7 @@ export class Panels {
   setBusy(busy: boolean): void {
     if (this.busy === busy) return;
     this.busy = busy;
-    disabled(this.invert, busy || this.channels.length === 0);
     for (const row of this.channels) row.setBusy(busy);
     for (const row of this.tracks) row.setBusy(busy);
-  }
-
-  private selectChannel(index: number): void {
-    if (this.busy || this.selectedChannel?.index === index) return;
-    this.selectedChannel?.select(false);
-    this.selectedChannel = this.channels.find((row) => row.index === index);
-    this.selectedChannel?.select(true);
-  }
-
-  private selectTrack(index: number): void {
-    if (this.busy || this.selectedTrack?.index === index) return;
-    this.selectedTrack?.select(false);
-    this.selectedTrack = this.tracks.find((row) => row.index === index);
-    this.selectedTrack?.select(true);
   }
 }

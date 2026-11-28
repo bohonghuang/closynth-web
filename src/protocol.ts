@@ -26,6 +26,7 @@ export interface TrackState {
   index: number;
   position: number;
   total: number;
+  eventSerial: number;
   remaining: number;
   rows: string[];
 }
@@ -55,13 +56,12 @@ export interface Engine {
 }
 
 export type Command =
-  | { type: 'open'; module: WebAssembly.Module; hostUrl: string; file: File; settings: Settings; previewRows: number }
-  | { type: 'play' | 'pause' | 'stop' | 'synth' }
+  | { type: 'open'; module: WebAssembly.Module; hostUrl: string; file: File; settings: Settings }
+  | { type: 'play' | 'pause' | 'synth' }
   | { type: 'selectSong'; index: number }
   | { type: 'configure'; settings: Settings }
   | { type: 'setChannel'; action: ChannelAction; index: number }
   | { type: 'stepTrack'; index: number; delta: -1 | 1; emit: boolean }
-  | { type: 'previewRows'; rows: number }
   | { type: 'attachAudio'; epoch: number; port: MessagePort; deviceRate: number };
 
 export type Request = Command & { sessionId: number; requestId: number };

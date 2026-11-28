@@ -40,10 +40,18 @@ test('real ROM, transport state, channel overrides and rate retuning', () => {
   const before = player.snapshot(4);
   const track = before.tracks.find(track => track.position + 1 < track.total);
   assert.ok(track);
+  const history = player.snapshot(-1).tracks.find(row => row.index === track.index);
+  assert.equal(history.rows.length, track.total);
+  assert.equal(history.rows[track.position], track.rows[0]);
+  assert.strictEqual(player.snapshot(-1).tracks.find(row => row.index === track.index).rows, history.rows);
   player.stepTrack(track.index, 1, false);
   const stepped = player.snapshot(4).tracks.find(row => row.index === track.index);
   assert.equal(stepped.position, track.position + 1);
   assert.equal(stepped.remaining, 0);
+  const nextHistory = player.snapshot(-1).tracks.find(row => row.index === track.index);
+  assert.strictEqual(nextHistory.rows, history.rows);
+  assert.ok(nextHistory.eventSerial > history.eventSerial);
+  assert.equal(nextHistory.rows[stepped.position], stepped.rows[0]);
 
   const index = before.channels[0].index;
   player.setChannel('mute', index);

@@ -4,7 +4,8 @@
 
 (defstruct settings rate fps speed resampler)
 (defstruct track-view
-  events (position -1) (timer 0) (duration 0) (preview -1) rows (width 16))
+  events (position -1) (timer 0) (duration 0) (event-serial 0)
+  (preview -1) rows catalog (width 16))
 (defstruct session
   player constructor songs (selected 0) settings frame-size storage left right
   channels frozen-tracks track-views channel-slots channel-fields
@@ -111,12 +112,16 @@
               (changed (not (eq events (track-view-events view)))))
          (when changed
            (setf (track-view-events view) events
+                 (track-view-catalog view) nil
                  (track-view-width view)
                  (loop for event across events
                        when (vectorp event) maximize
                          (+ 2 (loop for sub across event sum (sub-event-width sub))) into width
                        finally (return (max 16 width)))
                  structure-changed t))
+         (when (or changed (/= position (track-view-position view))
+                   (> timer (track-view-timer view)))
+           (incf (track-view-event-serial view)))
          (when (or changed (/= position (track-view-position view)))
            (setf (track-view-position view) position (track-view-preview view) -1
                  (track-view-duration view) timer))
@@ -249,13 +254,17 @@
 (defun track-state (view index preview)
   (let* ((events (track-view-events view)) (position (track-view-position view))
          (total (length events)) (timer (track-view-timer view)) (duration (track-view-duration view)))
-    (unless (= preview (track-view-preview view))
+    (when (and (minusp preview) (not (track-view-catalog view)))
+      (setf (track-view-catalog view) (js:to-js (map 'vector #'event-label events))))
+    (when (and (not (minusp preview)) (/= preview (track-view-preview view)))
       (let ((rows (make-array (1+ preview) :initial-element "")))
-        (loop for i below (length rows) for pos from position while (< pos total) do
+        (loop for i below (length rows) for pos from (max 0 position) while (< pos total) do
           (setf (aref rows i) (event-label (aref events pos))))
         (setf (track-view-rows view) (js:to-js rows) (track-view-preview view) preview)))
-    (js:object "index" index "position" position "total" total "rows" (track-view-rows view)
-               "remaining" (cond ((or (>= position total) (vectorp (aref events position))) 0)
+    (js:object "index" index "position" position "total" total
+               "eventSerial" (track-view-event-serial view)
+               "rows" (if (minusp preview) (track-view-catalog view) (track-view-rows view))
+               "remaining" (cond ((or (< position 0) (>= position total) (vectorp (aref events position))) 0)
                                  ((plusp duration) (max 0 (min 1 (/ timer duration))))
                                  ((plusp timer) 1) (t 0)))))
 

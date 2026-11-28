@@ -12,25 +12,15 @@
     <header class="topbar">
       <div class="topline">
         <h1>Closynth</h1>
-        <button id="open" type="button">Open file</button>
         <input id="file" type="file" aria-label="Open music file" hidden>
-        <span id="filename" class="filename">No file open</span>
-        <button id="playlist-toggle" type="button" aria-controls="playlist" aria-expanded="false" disabled>Playlist</button>
+        <button id="playlist-toggle" type="button" aria-controls="playlist" aria-expanded="false">Playlist</button>
         <div class="transport">
-          <button id="play" type="button" disabled>Play</button>
-          <button id="stop" type="button" disabled>Stop</button>
-          <button id="synth" type="button" aria-pressed="false" disabled>Synth</button>
+          <button id="play" type="button" disabled aria-label="Play" title="Play · right-click for Synth">▶</button>
           <button id="resume-audio" type="button" hidden>Resume audio</button>
-          <output id="phase" aria-live="polite">STOP</output>
+          <output id="phase" class="sr-only" aria-live="polite">STOP</output>
         </div>
-      </div>
-      <div class="details">
-        <div class="metrics" aria-label="Player status">
-          <span><b id="bpm">–</b> BPM</span>
-          <span><b id="track-count">0</b> tracks</span>
-          <span><b id="channel-count">0</b> channels</span>
-          <span><b id="live-voices">0</b> live voices</span>
-        </div>
+        <span class="metrics"><b id="bpm">–</b> BPM</span>
+        <button id="settings-toggle" type="button" aria-controls="settings" aria-expanded="false">Settings</button>
         <fieldset id="settings" class="settings" aria-label="Engine settings" disabled>
           <div class="numeric">
             <label for="speed">Speed</label>
@@ -58,7 +48,7 @@
     <main class="workspace">
       <div id="playlist-backdrop" class="playlist-backdrop" hidden></div>
       <section id="playlist" class="panel playlist" aria-labelledby="playlist-title">
-        <div class="panel-heading"><h2 id="playlist-title">Playlist</h2><button id="playlist-close" type="button" aria-label="Close playlist">Close</button></div>
+        <div class="panel-heading"><h2 id="playlist-title">Playlist</h2><button id="filename" class="truncate" type="button">Open file</button><button id="playlist-close" type="button" aria-label="Close playlist">Close</button></div>
         <div class="search">
           <input id="search" type="search" aria-label="Search songs" placeholder="Search songs" autocomplete="off" disabled>
           <button id="search-clear" type="button" disabled>Clear search</button>
@@ -70,7 +60,7 @@
         </div>
       </section>
       <section class="panel channels" aria-labelledby="channels-title">
-        <div class="panel-heading"><h2 id="channels-title">Channels</h2><button id="invert" type="button" disabled>Invert</button></div>
+        <div class="panel-heading"><h2 id="channels-title">Channels</h2><span class="metrics"><b id="live-voices">0</b> live voices</span></div>
         <div class="channel-scroll">
           <p id="channels-empty" class="empty">No channels</p>
           <div id="channel-fields" class="channel-fields channel-line" hidden></div>
@@ -85,10 +75,6 @@
         </div>
       </section>
     </main>
-    <footer class="footer">
-      <span>Open or drop one file. Select a song, then Play or Synth.</span>
-      <span class="health"><b id="draw-fps">–</b> display FPS · peak <b id="peak">0.000</b> · underrun <b id="underrun">0</b> frames</span>
-    </footer>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

@@ -2,9 +2,10 @@ import { AudioDevice } from './audio-device.ts';
 import { element } from './dom.ts';
 import { Panels } from './panels.ts';
 import { desktop, Playlist } from './playlist.ts';
-import { defaults, reason, type Command, type Request, type State, type WorkerMessage } from './protocol.ts';
+import { defaults, reason, type Command, type Request, type Snapshot, type State, type WorkerMessage } from './protocol.ts';
 import { SettingsControls } from './settings.ts';
 import { VisualTimeline } from './visual-clock.ts';
+import { secondaryAction } from './secondary-action.ts';
 
 const assetRoot = new URL(import.meta.env.BASE_URL + 'engine/', document.baseURI);
 let modulePromise: Promise<WebAssembly.Module> | undefined;
@@ -19,33 +20,24 @@ function compileEngine() {
 }
 
 const fileInput = element<HTMLInputElement>('file');
-const filename = element('filename');
+const filename = element<HTMLButtonElement>('filename');
 const alert = element('error');
 const phase = element('phase');
 const play = element<HTMLButtonElement>('play');
-const stop = element<HTMLButtonElement>('stop');
-const synth = element<HTMLButtonElement>('synth');
-const resumeAudio = element<HTMLButtonElement>('resume-audio');
-const peakDisplay = element('peak');
-const underrunDisplay = element('underrun');
-const fpsDisplay = element('draw-fps');
-const trackScroll = element('track-scroll');
+const settingsToggle = element<HTMLButtonElement>('settings-toggle');
+const settings = element<HTMLFieldSetElement>('settings');
 
 let worker: Worker | undefined;
 let sessionId = 0;
 let requestId = 0;
 let name = '';
 let loaded = false;
-let previewRows = 4;
 let pending: { id: number; type: Command['type'] } | undefined;
 let state: State = { phase: 'STOP', ended: false, draining: false, selected: 0, settings: { ...defaults } };
 let epochCounter = 0;
 let activeEpoch = 0;
 let audioStarted = false;
-let peak = 0;
-let underrunFrames = 0;
-let uiWindow = performance.now();
-let draws = 0;
+const catalogs = new Map<number, string[]>();
 const timeline = new VisualTimeline();
 const audio = new AudioDevice(updateControls, audioFailed);
 
@@ -64,17 +56,20 @@ function showError(text: string) {
 
 function updateControls() {
   const idle = loaded && !pending;
-  play.disabled = synth.disabled = !idle || state.draining;
-  stop.disabled = !idle;
+  const live = state.phase === 'PLAY' || state.phase === 'SYNTH';
+  const suspended = live && activeEpoch !== 0 && audio.suspended;
+  play.disabled = !idle || (state.draining && !suspended);
   controls.setEnabled(idle && !state.draining);
   panels.setBusy(!idle);
   playlist.setBusy(!idle);
-  play.textContent = state.phase === 'PLAY' ? 'Pause' : 'Play';
-  synth.setAttribute('aria-pressed', String(state.phase === 'SYNTH'));
-  const live = state.phase === 'PLAY' || state.phase === 'SYNTH';
+  const action = suspended ? 'Resume audio' : live ? 'Pause' : 'Play';
+  const secondary = state.phase === 'SYNTH' ? 'Exit Synth' : 'Enter Synth';
+  play.textContent = state.phase === 'PLAY' && !suspended ? '⏸' : '▶';
+  play.dataset.mode = suspended ? 'PAUSE' : state.phase;
+  play.setAttribute('aria-label', action);
+  play.title = `${action} · right-click, hold, or Shift+Enter: ${secondary}`;
   const label = state.ended ? 'STOP / ENDED' : live && !audioStarted ? 'STARTING' : state.phase;
   if (phase.textContent !== label) phase.textContent = label;
-  resumeAudio.hidden = !activeEpoch || !audio.suspended;
 }
 
 function send(message: Command, id = ++requestId, transfer: Transferable[] = []) {
@@ -90,9 +85,9 @@ function structural(message: Command) {
   send(message, id);
 }
 
-async function transport(type: 'play' | 'pause' | 'stop' | 'synth') {
+async function transport(type: 'play' | 'pause' | 'synth') {
   if (!loaded || pending) return;
-  if (type === 'pause' || type === 'stop') {
+  if (type === 'pause') {
     detachAudio();
     structural({ type });
     return;
@@ -119,10 +114,7 @@ function detachAudio() {
   activeEpoch = 0;
   timeline.reset();
   audioStarted = false;
-  peak = underrunFrames = 0;
   delete phase.dataset.audioEpoch;
-  peakDisplay.textContent = '0.000';
-  underrunDisplay.textContent = '0';
 }
 
 function audioFailed(epoch: number, message: string) {
@@ -159,12 +151,19 @@ function failOpen(error: string) {
   updateControls();
 }
 
+function restoreCatalogs(snapshot: Snapshot) {
+  // Hydrate in message order, even if the audio epoch no longer consumes this frame.
+  for (const track of snapshot.tracks) {
+    if (track.rows.length || track.total === 0) catalogs.set(track.index, track.rows);
+    else track.rows = catalogs.get(track.index)!;
+  }
+}
+
 function workerMessage(message: WorkerMessage) {
   if (message.sessionId !== sessionId) return;
+  if ((message.type === 'snapshot' || message.type === 'state') && message.snapshot) restoreCatalogs(message.snapshot);
   if (message.type === 'health') {
     if (message.epoch !== activeEpoch) return;
-    peak = Math.max(peak, message.peak);
-    underrunFrames = message.underrunFrames;
     timeline.advance(message.sourceFrame);
     if (!audioStarted) { audioStarted = true; updateControls(); }
     return;
@@ -200,7 +199,7 @@ function workerMessage(message: WorkerMessage) {
     controls.setOptions(message.opened.resamplers);
   }
   if (command === 'selectSong') {
-    panels.resetSelection();
+    panels.resetScroll();
     playlist.close();
   }
   playlist.setSelected(state.selected);
@@ -228,6 +227,7 @@ async function openFile(file: File) {
   worker?.terminate();
   worker = undefined;
   loaded = false;
+  catalogs.clear();
   name = file.name;
   filename.textContent = `Loading ${name}…`;
   filename.title = name;
@@ -250,23 +250,27 @@ async function openFile(file: File) {
     });
     next.addEventListener('error', event => { if (worker === next) workerFailed(event); });
     send({ type: 'open', module, hostUrl: new URL('clysm/web/lib.mjs', assetRoot).href, file,
-      settings: state.settings, previewRows }, id);
+      settings: state.settings }, id);
   } catch (error) {
     if (session === sessionId) failOpen(reason(error));
   }
 }
 
-function updatePreviewRows() {
-  const rows = desktop.matches ? Math.max(1, Math.min(36, Math.floor((trackScroll.clientHeight - 105) / 20.4))) : 4;
-  if (rows === previewRows) return;
-  previewRows = rows;
-  if (loaded) send({ type: 'previewRows', rows });
+function showSettings(open: boolean) {
+  settings.classList.toggle('is-open', open);
+  settingsToggle.setAttribute('aria-expanded', String(open));
 }
 
-new ResizeObserver(updatePreviewRows).observe(trackScroll);
-desktop.addEventListener('change', updatePreviewRows);
+settingsToggle.addEventListener('click', () => showSettings(!settings.classList.contains('is-open')));
+settings.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !desktop.matches) {
+    showSettings(false);
+    settingsToggle.focus();
+  }
+});
+desktop.addEventListener('change', () => showSettings(false));
 
-element('open').addEventListener('click', () => fileInput.click());
+filename.addEventListener('click', () => fileInput.click());
 fileInput.addEventListener('change', () => {
   const file = fileInput.files?.[0];
   fileInput.value = '';
@@ -288,33 +292,20 @@ window.addEventListener('drop', event => {
   if (file) void openFile(file);
 });
 
-function draw(now: DOMHighResTimeStamp) {
+function draw() {
   requestAnimationFrame(draw);
   const next = timeline.consume();
   if (next) panels.apply(next);
-  draws++;
-  if (now - uiWindow >= 500) {
-    fpsDisplay.textContent = String(Math.round(draws * 1000 / (now - uiWindow)));
-    peakDisplay.textContent = peak.toFixed(3);
-    underrunDisplay.textContent = String(underrunFrames);
-    peak = 0;
-    draws = 0;
-    uiWindow = now;
-  }
 }
-
-document.addEventListener('visibilitychange', () => {
-  draws = 0;
-  peak = 0;
-  uiWindow = performance.now();
-});
 requestAnimationFrame(draw);
 
-play.addEventListener('click', () => { void transport(state.phase === 'PLAY' ? 'pause' : 'play'); });
-stop.addEventListener('click', () => { void transport('stop'); });
-synth.addEventListener('click', () => { void transport('synth'); });
-resumeAudio.addEventListener('click', () => {
-  const epoch = activeEpoch;
-  void audio.unlock().catch(error => audioFailed(epoch, `Cannot resume audio: ${reason(error)}`));
+play.addEventListener('click', () => {
+  if (activeEpoch && audio.suspended) {
+    const epoch = activeEpoch;
+    void audio.unlock().catch(error => audioFailed(epoch, `Cannot resume audio: ${reason(error)}`));
+    return;
+  }
+  void transport(state.phase === 'PLAY' || state.phase === 'SYNTH' ? 'pause' : 'play');
 });
+secondaryAction(play, () => { void transport('synth'); });
 window.addEventListener('pagehide', () => { worker?.terminate(); audio.close(); });

@@ -29,7 +29,7 @@ export class Playlist {
     this.toggle.addEventListener('click', () => {
       if (this.opened) {
         this.close();
-      } else if (!desktop.matches && this.rows.length) {
+      } else if (!desktop.matches) {
         this.opened = true;
         this.updateDrawer();
         this.scroll.scrollTop = this.savedScroll;
@@ -74,7 +74,7 @@ export class Playlist {
       return { match: song.toLowerCase(), item, button };
     });
     this.list.replaceChildren(items);
-    this.toggle.disabled = this.search.disabled = this.clear.disabled = songs.length === 0;
+    this.search.disabled = this.clear.disabled = songs.length === 0;
     this.filter();
   }
 
