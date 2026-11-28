@@ -1,0 +1,27 @@
+# AGENTS.md
+
+## Scope
+
+Closynth Web is a static browser player for the Closynth AGB backend. Keep the Web build AGB-only. It shares backend detection and resampler selection with `../closynth/cli.lisp`; native command handling and non-AGB dependencies do not belong in `closynth-web.asd`.
+
+ROMs are opened locally through the file picker or drag-and-drop. Do not upload them, commit them, or include them in `public/` or `dist/`. Deployments must work at a URL prefix as well as at the origin root; keep asset URLs relative to the Vite base.
+
+## Architecture
+
+- `tools/build-wasm.mjs` builds the static WASM engine and copies the Clysm browser host into `public/engine/`. Do not edit or commit generated engine assets or `dist/`.
+- `lisp/bridge.lisp` owns player state, track positions and timers, synthesis settings, event labels, and PCM rendering. Changes to exported JS functions must match `src/protocol.ts`, their Worker callers, and the real-ROM test.
+- `src/engine-worker.ts` owns the engine instance and transport. `src/audio-clock.ts` and `src/audio-worklet.js` exchange PCM directly; the main thread does not carry audio samples. Keep synthesis refill bounded and driven by the audio device clock.
+- `src/main.ts` owns browser sessions and audio epochs. Live snapshots follow the audio clock via `src/visual-clock.ts`. Reject stale messages after session or epoch changes, and do not send full event catalogs with every live snapshot.
+- `src/panels.ts` renders Channels and virtualized Track events; `src/playlist.ts` owns filtering and the mobile drawer. Keep native scrolling. Use `src/secondary-action.ts` for right-click, long-press, and keyboard equivalents.
+
+## Interaction contracts
+
+- The playback button follows the logo. A secondary action enters Synth; either primary or secondary activation in Synth returns directly to Play without replacing the audio stream.
+- A channel number toggles mute on primary activation and solo on secondary activation.
+- Track arrows step relative to the current event; event rows jump to the clicked index. Primary activation emits; secondary activation navigates without emitting. Reset the outstanding track timer even when jumping to the current event; an emitted event can then set its own timer.
+
+## Build and verification
+
+Use the checked-in npm lockfile (`npm ci`). `npm run check` runs TypeScript checks. `npm run build` builds WASM, checks TypeScript, and bundles `dist/`; it needs a working Clysm checkout and Quicklisp with the sibling Closynth systems available to ASDF. `CLYSM_ROOT` and `QUICKLISP_HOME` override the defaults in `tools/build-wasm.mjs`. `npm run dev` builds the engine before starting Vite, and `npm run preview` serves the built output.
+
+For changes to synthesis or the bridge, run `npm run build` followed by `ROM=/absolute/path/to/pokeemerald.gba node --test tools/test/engine.test.mjs`. This test needs a local ROM that contains song `390`; do not replace it with a bundled asset. For changes to PCM refill, the Worklet, or visual timing, run `node --test tools/test/audio-clock.test.mjs` with a Node version that supports TypeScript type stripping. For UI changes, inspect and exercise the affected controls in a browser; check a narrow touch viewport when changing responsive layout or gestures.
