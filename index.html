@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#151124">
+    <title>Closynth</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./src/style.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topline">
+        <h1>Closynth</h1>
+        <button id="open" type="button">Open file</button>
+        <input id="file" type="file" aria-label="Open music file" hidden>
+        <span id="filename" class="filename">No file open</span>
+        <button id="playlist-toggle" type="button" aria-controls="playlist" aria-expanded="false" disabled>Playlist</button>
+        <div class="transport">
+          <button id="play" type="button" disabled>Play</button>
+          <button id="stop" type="button" disabled>Stop</button>
+          <button id="synth" type="button" aria-pressed="false" disabled>Synth</button>
+          <button id="resume-audio" type="button" hidden>Resume audio</button>
+          <output id="phase" aria-live="polite">STOP</output>
+        </div>
+      </div>
+      <div class="details">
+        <div class="metrics" aria-label="Player status">
+          <span><b id="bpm">–</b> BPM</span>
+          <span><b id="track-count">0</b> tracks</span>
+          <span><b id="channel-count">0</b> channels</span>
+          <span><b id="live-voices">0</b> live voices</span>
+        </div>
+        <fieldset id="settings" class="settings" aria-label="Engine settings" disabled>
+          <div class="numeric">
+            <label for="speed">Speed</label>
+            <button id="speed-down" type="button" aria-label="Decrease speed">−</button>
+            <input id="speed" type="text" inputmode="decimal" value="1.00" autocomplete="off">
+            <button id="speed-up" type="button" aria-label="Increase speed">+</button>
+          </div>
+          <div class="numeric">
+            <label for="rate">Sample rate</label>
+            <button id="rate-down" type="button" aria-label="Decrease sample rate">−</button>
+            <input id="rate" type="text" inputmode="numeric" value="32000" autocomplete="off">
+            <button id="rate-up" type="button" aria-label="Increase sample rate">+</button>
+          </div>
+          <div class="numeric">
+            <label for="fps">Engine FPS</label>
+            <button id="fps-down" type="button" aria-label="Decrease engine FPS">−</button>
+            <input id="fps" type="text" inputmode="numeric" value="60" autocomplete="off">
+            <button id="fps-up" type="button" aria-label="Increase engine FPS">+</button>
+          </div>
+          <label class="resampler">Resampler <select id="resampler"><option>nearest</option></select></label>
+        </fieldset>
+      </div>
+      <p id="error" role="alert" hidden></p>
+    </header>
+    <main class="workspace">
+      <div id="playlist-backdrop" class="playlist-backdrop" hidden></div>
+      <section id="playlist" class="panel playlist" aria-labelledby="playlist-title">
+        <div class="panel-heading"><h2 id="playlist-title">Playlist</h2><button id="playlist-close" type="button" aria-label="Close playlist">Close</button></div>
+        <div class="search">
+          <input id="search" type="search" aria-label="Search songs" placeholder="Search songs" autocomplete="off" disabled>
+          <button id="search-clear" type="button" disabled>Clear search</button>
+        </div>
+        <p id="playlist-error" role="alert" hidden></p>
+        <div class="song-scroll">
+          <p id="playlist-empty" class="empty">No file open</p>
+          <ol id="songs" class="songs"></ol>
+        </div>
+      </section>
+      <section class="panel channels" aria-labelledby="channels-title">
+        <div class="panel-heading"><h2 id="channels-title">Channels</h2><button id="invert" type="button" disabled>Invert</button></div>
+        <div class="channel-scroll">
+          <p id="channels-empty" class="empty">No channels</p>
+          <div id="channel-fields" class="channel-fields channel-line" hidden></div>
+          <ul id="channels" class="channel-list"></ul>
+        </div>
+      </section>
+      <section class="panel tracks" aria-labelledby="tracks-title">
+        <div class="panel-heading"><h2 id="tracks-title">Tracks</h2></div>
+        <div id="track-scroll" class="track-scroll">
+          <p id="tracks-empty" class="empty">No tracks</p>
+          <div id="tracks" class="track-list"></div>
+        </div>
+      </section>
+    </main>
+    <footer class="footer">
+      <span>Open or drop one file. Select a song, then Play or Synth.</span>
+      <span class="health"><b id="draw-fps">–</b> display FPS · peak <b id="peak">0.000</b> · underrun <b id="underrun">0</b> frames</span>
+    </footer>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

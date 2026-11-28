@@ -1,0 +1,312 @@
+(defpackage #:closynth-web
+  (:use #:cl #:closynth))
+(in-package #:closynth-web)
+
+(defstruct settings rate fps speed resampler)
+(defstruct track-view
+  events (position -1) (timer 0) (duration 0) (preview -1) rows (width 16))
+(defstruct session
+  player constructor songs (selected 0) settings frame-size storage left right
+  channels frozen-tracks track-views channel-slots channel-fields
+  (column-chars 16) (disabled (make-hash-table)))
+
+(defvar *session* nil)
+
+(defun read-settings (object)
+  (let* ((name (js:get object "resampler"))
+         (class (unless (string-equal name "auto")
+                  (or (closynth.cli::find-resampler-class name)
+                      (error "Unknown resampler ~A" name)))))
+    (make-settings :rate (js:get object "sampleRate") :fps (js:get object "fps")
+                   :speed (js:get object "speedMilli") :resampler class)))
+
+(defmacro with-build-settings ((settings) &body body)
+  `(let ((*sample-rate* (settings-rate ,settings))
+         (*render-interval* (/ (settings-fps ,settings)))
+         (closynth.cli::*resampler-override* (settings-resampler ,settings)))
+     ,@body))
+
+(defmacro with-live-settings ((session &optional synth) &body body)
+  `(let* ((settings (session-settings ,session))
+          (*sample-rate* (settings-rate settings))
+          (*render-interval* (/ (session-frame-size ,session) *sample-rate*))
+          (*tick-interval* (* *render-interval* (/ (settings-speed settings) 1000)))
+          (closynth.cli::*player* (session-player ,session))
+          (closynth.cli::*resampler-override* (settings-resampler settings))
+          (closynth.cli::*disabled-channels* (session-disabled ,session))
+          (closynth.cli::*disabled-tracks* (when ,synth (session-frozen-tracks ,session))))
+     ,@body))
+
+(defun song-label (song)
+  (typecase song
+    (string (if (and (> (length song) 4) (string= "SEQ_" song :end2 4))
+                (subseq song 4) song))
+    (pathname (file-namestring song))
+    (t (princ-to-string song))))
+
+(defun slot-names (object)
+  (mapcar #'clysm-mop:slot-definition-name (clysm-mop:class-slots (class-of object))))
+
+(defun read-slot (object slot)
+  (when (and (slot-exists-p object slot) (slot-boundp object slot))
+    (slot-value object slot)))
+
+(defun channel-slots (channel)
+  (when channel
+    (loop for slot in (clysm-mop:class-slots (class-of channel))
+          for name = (clysm-mop:slot-definition-name slot)
+          for type = (clysm-mop:slot-definition-type slot)
+          when (and (not (string= name "VOICES"))
+                    (or (subtypep type 'real) (subtypep type 'symbol)
+                        (readable-field-p (read-slot channel name))))
+            collect name)))
+
+(defun readable-field-p (value)
+  (or (realp value) (and value (symbolp value))))
+
+(defun sub-event-width (event)
+  (1+ (* 5 (count-if (lambda (slot) (numberp (read-slot event slot)))
+                    (slot-names event)))))
+
+(defun vector-label (events)
+  (with-output-to-string (out)
+    (loop for event across events do
+      (loop for slot in (slot-names event)
+            for value = (read-slot event slot)
+            when (numberp value) do
+              (let* ((field (format nil "~C~A" (char (symbol-name slot) 0) value))
+                     (width (min 5 (length field))))
+                (write-string field out :end width)
+                (dotimes (i (- 5 width)) (write-char #\Space out))))
+      (write-char #\│ out))))
+
+(defun event-label (event)
+  (cond ((null event) "")
+        ((vectorp event) (vector-label event))
+        (t (let* ((type (class-name (class-of event)))
+                  (name (symbol-name type))
+                  (suffix (- (length name) 5))
+                  (prefix (search "EVENT-" name)))
+             (cond ((and (>= suffix 0) (string= "EVENT" name :start2 suffix)
+                         (find-symbol "EVENT" (symbol-package type))
+                         (slot-exists-p event (find-symbol "EVENT" (symbol-package type))))
+                    (event-label (read-slot event (find-symbol "EVENT" (symbol-package type)))))
+                   (prefix (string-upcase (subseq name (+ prefix 6))))
+                   (t (string-upcase name)))))))
+
+(defun map-tracks (function session)
+  (loop for track across (player-tracks (session-player session))
+        for view across (session-track-views session)
+        for index from 0
+        when track do (funcall function track view index)))
+
+(defun refresh-tracks (session)
+  (let ((structure-changed nil))
+    (map-tracks
+     (lambda (track view index)
+       (declare (ignore index))
+       (let* ((events (track-events track))
+              (position (track-position track))
+              (timer (track-timer track))
+              (changed (not (eq events (track-view-events view)))))
+         (when changed
+           (setf (track-view-events view) events
+                 (track-view-width view)
+                 (loop for event across events
+                       when (vectorp event) maximize
+                         (+ 2 (loop for sub across event sum (sub-event-width sub))) into width
+                       finally (return (max 16 width)))
+                 structure-changed t))
+         (when (or changed (/= position (track-view-position view)))
+           (setf (track-view-position view) position (track-view-preview view) -1
+                 (track-view-duration view) timer))
+         (when (> timer (track-view-timer view))
+           (setf (track-view-duration view) timer))
+         (setf (track-view-timer view) timer)))
+     session)
+    (when structure-changed
+      (setf (session-column-chars session)
+            (reduce #'max (session-track-views session) :key #'track-view-width :initial-value 16)))))
+
+(defun install-player (session player selected)
+  (let* ((storage (map 'vector (lambda (ear) (audio-source-coerce ear 'f32-pcm-source))
+                       (player-source player)))
+         (left (pcm-source-sample-data (aref storage 0)))
+         (right (pcm-source-sample-data (aref storage 1)))
+         (channels (loop for channel across (player-channels player) for i from 0
+                         when (and channel (closynth::channel-valid-p channel)) collect i))
+         (tracks (player-tracks player))
+         (slots (when channels (channel-slots (aref (player-channels player) (first channels))))))
+    (setf (session-player session) player
+          (session-selected session) selected
+          (session-storage session) storage
+          (session-left session) left (session-right session) right
+          (session-frame-size session) (length left)
+          (session-channels session) channels
+          (session-frozen-tracks session) (loop for track across tracks for i from 0 when track collect i)
+          (session-track-views session) (map 'vector (lambda (track) (declare (ignore track)) (make-track-view)) tracks)
+          (session-channel-slots session) slots
+          (session-channel-fields session) (map 'vector (lambda (slot) (string-downcase (symbol-name slot))) slots)
+          (session-column-chars session) 16)
+    (clrhash (session-disabled session))
+    (refresh-tracks session)))
+
+(defun open-file (name bytes settings)
+  (let* ((type (or (closynth.cli::detect-backend name) (error "Unrecognized file format")))
+         (settings (read-settings settings))
+         (session (make-session :settings settings)))
+    (with-build-settings (settings)
+      (multiple-value-bind (player constructor songs) (make-player type (js:to-octets bytes))
+        (setf (session-constructor session) constructor
+              (session-songs session) (coerce songs 'vector))
+        (install-player session player 0)
+        (setf *session* session)
+        (js:object "songs" (if songs (map 'vector #'song-label songs) (vector name))
+                   "resamplers" (coerce (cons "auto" (closynth.cli::cli-resampler-classes)) 'vector)
+                   "frameSize" (session-frame-size session))))))
+
+(defun select-song (index)
+  (let* ((session *session*) (settings (session-settings session))
+         (songs (session-songs session)) (constructor (session-constructor session))
+         (player (with-build-settings (settings)
+                   (if (plusp (length songs)) (funcall constructor :song (aref songs index))
+                       (funcall constructor)))))
+    (install-player session player index)
+    nil))
+
+(defun reset-song () (select-song (session-selected *session*)))
+
+(defun retune-effects (session old-rate new-rate)
+  (let ((seen (make-hash-table :test #'eq)))
+    (loop for channel across (player-channels (session-player session)) when channel do
+      (loop for ear across (channel-source channel) do
+        (loop for source = ear then (wrapper-audio-source-source source)
+              while (wrapper-audio-source-p source)
+              when (audio-effect-source-p source) do
+                (let ((effect (audio-effect-source-effect source)))
+                  (unless (gethash effect seen)
+                    (audio-effect-retune effect old-rate new-rate)
+                    (setf (gethash effect seen) t))))))))
+
+(defun configure (object)
+  (let* ((session *session*) (old (session-settings session)) (new (read-settings object))
+         (rate (settings-rate new)) (old-rate (settings-rate old))
+         (size (render-buffer-size rate (/ (settings-fps new)))))
+    (unless (= rate old-rate) (retune-effects session old-rate rate))
+    (unless (= size (session-frame-size session))
+      (let ((left (make-array size :element-type 'single-float :initial-element 0.0))
+            (right (make-array size :element-type 'single-float :initial-element 0.0)))
+        (loop for storage across (session-storage session) for data in (list left right) do
+          (setf (pcm-source-sample-data storage) data
+                (pcm-source-sample-start storage) 0 (pcm-source-sample-end storage) size))
+        (setf (session-left session) left (session-right session) right
+              (session-frame-size session) size)))
+    (setf (session-settings session) new)
+    size))
+
+(defun enter-synth ()
+  (loop for channel across (player-channels (session-player *session*)) when channel do
+    (closynth::channel-release-all-voices channel))
+  nil)
+
+(defun set-channel (action index)
+  (let ((disabled (session-disabled *session*)) (indices (session-channels *session*)))
+    (flet ((toggle (i) (if (gethash i disabled) (remhash i disabled) (setf (gethash i disabled) t))))
+      (cond ((string= action "invert") (map nil #'toggle indices))
+            ((not (member index indices)) (error "Invalid channel ~A" index))
+            ((string= action "mute") (toggle index))
+            ((string= action "solo")
+             (if (and (not (gethash index disabled)) (= (hash-table-count disabled) (1- (length indices))))
+                 (clrhash disabled)
+                 (dolist (i indices)
+                   (if (= i index) (remhash i disabled) (setf (gethash i disabled) t)))))
+            (t (error "Unknown channel action ~A" action)))))
+  nil)
+
+(defun step-track (index delta emit)
+  (let* ((session *session*) (player (session-player session))
+         (track (aref (player-tracks player) index)) (events (track-events track))
+         (last (1- (length events))))
+    (setf (track-timer track) 0)
+    (when (>= last 0)
+      (let ((from (min last (max 0 (track-position track)))))
+        (setf (track-position track) from)
+        (when emit
+          (let ((event (aref events from)))
+            (with-live-settings (session)
+              (let ((*bpm* (player-bpm player)))
+                (unwind-protect
+                     (event-emit (setf (aref events from)
+                                       (etypecase event
+                                         (structure-object (copy-structure event))
+                                         (vector (copy-seq event)))) player)
+                  (setf (aref events from) event))))))
+        (when (and (eq events (track-events track)) (= from (track-position track)))
+          (setf (track-position track) (min last (max 0 (+ from delta)))))))
+    (refresh-tracks session))
+  nil)
+
+(defun track-state (view index preview)
+  (let* ((events (track-view-events view)) (position (track-view-position view))
+         (total (length events)) (timer (track-view-timer view)) (duration (track-view-duration view)))
+    (unless (= preview (track-view-preview view))
+      (let ((rows (make-array (1+ preview) :initial-element "")))
+        (loop for i below (length rows) for pos from position while (< pos total) do
+          (setf (aref rows i) (event-label (aref events pos))))
+        (setf (track-view-rows view) (js:to-js rows) (track-view-preview view) preview)))
+    (js:object "index" index "position" position "total" total "rows" (track-view-rows view)
+               "remaining" (cond ((or (>= position total) (vectorp (aref events position))) 0)
+                                 ((plusp duration) (max 0 (min 1 (/ timer duration))))
+                                 ((plusp timer) 1) (t 0)))))
+
+(defun snapshot (preview)
+  (let* ((session *session*) (player (session-player session)) (voices 0)
+         (channels
+           (map 'vector
+                (lambda (index)
+                  (let* ((channel (aref (player-channels player) index))
+                         (keys (vector 0 0 0 0)) (count 0))
+                    (loop for voice across (channel-voices channel)
+                          when (and voice (not (voice-dead-p voice))) do
+                            (incf count)
+                            (let ((key (voice-key voice)))
+                              (when (and (integerp key) (<= 0 key 127))
+                                (let ((word (ash key -5)))
+                                  (setf (aref keys word) (logior (aref keys word) (ash 1 (logand key 31))))))))
+                    (incf voices count)
+                    (js:object "index" index "enabled" (if (gethash index (session-disabled session)) :false t)
+                               "voiceCount" count "keys" keys
+                               "fields" (map 'vector (lambda (slot)
+                                                        (let ((value (read-slot channel slot)))
+                                                          (cond ((realp value) value)
+                                                                ((and value (symbolp value)) (string-downcase (symbol-name value)))
+                                                                (t :null))))
+                                             (session-channel-slots session)))))
+                (session-channels session)))
+         (tracks nil))
+    (map-tracks (lambda (track view index) (declare (ignore track)) (push (track-state view index preview) tracks)) session)
+    (js:object "bpm" (player-bpm player) "liveVoices" voices "columnChars" (session-column-chars session)
+               "channelFields" (session-channel-fields session) "channels" channels
+               "tracks" (coerce (nreverse tracks) 'vector))))
+
+(defun render-into (pcm synth)
+  (let* ((session *session*) (player (session-player session)))
+    (with-live-settings (session synth)
+      (player-tick player)
+      (player-render player)
+      (refresh-tracks session)
+      (let ((left (session-left session)) (right (session-right session)))
+        (loop for i below (session-frame-size session) for j from 0 by 2 do
+          (js:set pcm j (aref left i))
+          (js:set pcm (1+ j) (aref right i))))
+      (if (and (not synth) (player-end-p player)) t :false))))
+
+(js:export "openFile" #'open-file)
+(js:export "selectSong" #'select-song)
+(js:export "resetSong" #'reset-song)
+(js:export "configure" #'configure)
+(js:export "enterSynth" #'enter-synth)
+(js:export "setChannel" #'set-channel)
+(js:export "stepTrack" #'step-track)
+(js:export "snapshot" #'snapshot)
+(js:export "renderInto" #'render-into)

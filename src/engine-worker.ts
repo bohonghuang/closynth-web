@@ -1,0 +1,182 @@
+/// <reference lib="webworker" />
+import { AudioEpoch } from './audio-clock.ts';
+import { defaults, reason, type Engine, type OpenResult, type Request, type State, type WorkerMessage } from './protocol.ts';
+import { VisualGrid } from './visual-clock.ts';
+
+const scope = self as unknown as DedicatedWorkerGlobalScope;
+let sessionId: number;
+let engine: Engine;
+let rows = 4;
+let frameSize = 0;
+let state: State = { phase: 'STOP', ended: false, draining: false, selected: 0, settings: { ...defaults } };
+let audioEpoch: AudioEpoch | undefined;
+let visualGrid: VisualGrid | undefined;
+let awaitingAudio = false;
+let lastEpoch = 0;
+
+function post(message: WorkerMessage) { scope.postMessage(message); }
+function live() { return state.phase === 'PLAY' || state.phase === 'SYNTH'; }
+
+function detach() {
+  audioEpoch?.close();
+  audioEpoch = undefined;
+  visualGrid = undefined;
+  awaitingAudio = false;
+  state.draining = false;
+}
+
+function publish(requestId: number | null, audio: 'keep' | 'replace' | 'detach', capture: boolean,
+                 opened?: OpenResult, epoch?: number) {
+  post({ type: 'state', sessionId, requestId, audio, ...state, epoch,
+    ...(capture ? { snapshot: engine.snapshot(rows) } : {}), ...(opened ? { opened } : {}) });
+}
+
+// The copied host comes from the deployment's runtime asset URL.
+async function open(request: Extract<Request, { type: 'open' }>) {
+  sessionId = request.sessionId;
+  try {
+    const { loadSync } = await import(/* @vite-ignore */ request.hostUrl) as {
+      loadSync(module: WebAssembly.Module): { exports: Engine };
+    };
+    const bytes = await request.file.arrayBuffer();
+    engine = loadSync(request.module).exports;
+    const opened = engine.openFile(request.file.name, bytes, request.settings);
+    state.settings = request.settings;
+    rows = request.previewRows;
+    frameSize = opened.frameSize;
+    publish(request.requestId, 'detach', true, opened);
+  } catch (error) {
+    post({ type: 'error', sessionId, requestId: request.requestId, reason: reason(error) });
+  }
+}
+
+function attach(request: Extract<Request, { type: 'attachAudio' }>) {
+  const { epoch, port, deviceRate } = request;
+  if (!live() || !awaitingAudio || epoch <= lastEpoch) {
+    port.close();
+    throw new Error('Audio request no longer belongs to the current transport');
+  }
+  awaitingAudio = false;
+  lastEpoch = epoch;
+  const grid = visualGrid = new VisualGrid(state.settings.sampleRate, state.settings.fps);
+  audioEpoch = new AudioEpoch(port, frameSize, state.settings.fps, state.settings.sampleRate, deviceRate, {
+    render: pcm => engine.renderInto(pcm, state.phase === 'SYNTH'),
+    slice: (start, end, expired) => {
+      if (grid.coversTick(end) && !expired) {
+        post({ type: 'snapshot', sessionId, epoch, frame: start, snapshot: engine.snapshot(rows) });
+      }
+    },
+    health: (sourceFrame, underrunFrames, peak) => post({ type: 'health', sessionId, epoch, sourceFrame, underrunFrames, peak }),
+    ending: () => {
+      state.draining = true;
+      publish(null, 'keep', false, undefined, epoch);
+    },
+    drained: () => {
+      detach();
+      state.phase = 'STOP';
+      state.ended = true;
+      publish(null, 'detach', true, undefined, epoch);
+    },
+    error: error => {
+      post({ type: 'error', sessionId, requestId: null, epoch, reason: reason(error) });
+      detach();
+      state.phase = 'PAUSE';
+    },
+  });
+}
+
+function control(request: Exclude<Request, { type: 'open' }>) {
+  const id = request.requestId;
+  let audio: 'keep' | 'replace' | 'detach' = 'keep';
+  let capture = false;
+  switch (request.type) {
+    case 'play': {
+      if (state.draining) break;
+      if (!live()) {
+        if (state.ended) { engine.resetSong(); capture = true; }
+        audio = 'replace';
+      }
+      state.phase = 'PLAY';
+      state.ended = false;
+      break;
+    }
+    case 'pause':
+      detach();
+      state.phase = 'PAUSE';
+      audio = 'detach';
+      capture = true;
+      break;
+    case 'stop':
+      detach();
+      state.phase = 'PAUSE';
+      engine.resetSong();
+      state.phase = 'STOP';
+      state.ended = false;
+      audio = 'detach';
+      capture = true;
+      break;
+    case 'synth':
+      if (state.draining) break;
+      if (state.phase === 'SYNTH') {
+        state.phase = 'PLAY';
+      } else {
+        engine.enterSynth();
+        if (!live()) audio = 'replace';
+        state.phase = 'SYNTH';
+        state.ended = false;
+      }
+      break;
+    case 'selectSong': {
+      if (request.index === state.selected) break;
+      const wasPlaying = state.phase === 'PLAY';
+      engine.selectSong(request.index);
+      detach();
+      state.selected = request.index;
+      state.phase = wasPlaying ? 'PLAY' : 'STOP';
+      state.ended = false;
+      audio = wasPlaying ? 'replace' : 'detach';
+      capture = true;
+      break;
+    }
+    case 'configure': {
+      const rateChanged = request.settings.sampleRate !== state.settings.sampleRate;
+      const fpsChanged = request.settings.fps !== state.settings.fps;
+      frameSize = engine.configure(request.settings);
+      state.settings = request.settings;
+      if (rateChanged && live()) { detach(); audio = 'replace'; }
+      else if (audioEpoch) {
+        if (fpsChanged) visualGrid?.reanchor(audioEpoch.rendered, state.settings.fps);
+        audioEpoch.resize(frameSize);
+      }
+      capture = !live();
+      break;
+    }
+    case 'setChannel':
+      engine.setChannel(request.action, request.index);
+      capture = !live();
+      break;
+    case 'stepTrack':
+      engine.stepTrack(request.index, request.delta, request.emit);
+      capture = !live();
+      break;
+    case 'previewRows':
+      rows = request.rows;
+      capture = !live();
+      break;
+    case 'attachAudio':
+      attach(request);
+      break;
+  }
+  if (audio === 'replace') { detach(); awaitingAudio = true; }
+  publish(id, audio, capture);
+}
+
+scope.addEventListener('message', ({ data }: MessageEvent<Request>) => {
+  if (data.type === 'open') { void open(data); return; }
+  if (data.sessionId !== sessionId || !engine) return;
+  try { control(data); }
+  catch (error) {
+    post({ type: 'error', sessionId, requestId: data.requestId, reason: reason(error) });
+    if (data.type === 'stop') publish(null, 'detach', false);
+  }
+});

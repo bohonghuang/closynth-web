@@ -1,0 +1,96 @@
+export interface Settings {
+  speedMilli: number;
+  sampleRate: number;
+  fps: number;
+  resampler: string;
+}
+
+export const defaults: Readonly<Settings> = { speedMilli: 1000, sampleRate: 32000, fps: 60, resampler: 'nearest' };
+
+export interface OpenResult {
+  songs: string[];
+  resamplers: string[];
+  frameSize: number;
+}
+
+export type KeyWords = [number, number, number, number];
+export interface ChannelState {
+  index: number;
+  enabled: boolean;
+  voiceCount: number;
+  keys: KeyWords;
+  fields: (string | number | null)[];
+}
+
+export interface TrackState {
+  index: number;
+  position: number;
+  total: number;
+  remaining: number;
+  rows: string[];
+}
+
+export interface Snapshot {
+  bpm: number;
+  liveVoices: number;
+  columnChars: number;
+  channelFields: string[];
+  channels: ChannelState[];
+  tracks: TrackState[];
+}
+
+export type ChannelAction = 'mute' | 'solo' | 'invert';
+export type Phase = 'STOP' | 'PLAY' | 'PAUSE' | 'SYNTH';
+
+export interface Engine {
+  openFile(name: string, bytes: ArrayBuffer, settings: Settings): OpenResult;
+  selectSong(index: number): void;
+  resetSong(): void;
+  configure(settings: Settings): number;
+  enterSynth(): void;
+  setChannel(action: ChannelAction, index: number): void;
+  stepTrack(index: number, delta: -1 | 1, emit: boolean): void;
+  snapshot(previewRows: number): Snapshot;
+  renderInto(pcm: Float32Array<ArrayBuffer>, synth: boolean): boolean;
+}
+
+export type Command =
+  | { type: 'open'; module: WebAssembly.Module; hostUrl: string; file: File; settings: Settings; previewRows: number }
+  | { type: 'play' | 'pause' | 'stop' | 'synth' }
+  | { type: 'selectSong'; index: number }
+  | { type: 'configure'; settings: Settings }
+  | { type: 'setChannel'; action: ChannelAction; index: number }
+  | { type: 'stepTrack'; index: number; delta: -1 | 1; emit: boolean }
+  | { type: 'previewRows'; rows: number }
+  | { type: 'attachAudio'; epoch: number; port: MessagePort; deviceRate: number };
+
+export type Request = Command & { sessionId: number; requestId: number };
+
+export interface State {
+  phase: Phase;
+  ended: boolean;
+  draining: boolean;
+  selected: number;
+  settings: Settings;
+}
+
+export type WorkerMessage = { sessionId: number } & (
+  | ({ type: 'state'; requestId: number | null; audio: 'keep' | 'replace' | 'detach'; epoch?: number;
+       opened?: OpenResult; snapshot?: Snapshot } & State)
+  | { type: 'error'; requestId: number | null; reason: string; epoch?: number }
+  | { type: 'snapshot'; epoch: number; frame: number; snapshot: Snapshot }
+  | { type: 'health'; epoch: number; sourceFrame: number; underrunFrames: number; peak: number }
+);
+
+export type AudioIn =
+  | { type: 'pcm'; start: number; frames: number; buffer: ArrayBuffer }
+  | { type: 'start' }
+  | { type: 'eos'; end: number };
+export type AudioOut =
+  | { type: 'pull'; deviceFrames: number; underrunFrames: number; peak: number }
+  | { type: 'recycle'; buffer: ArrayBuffer }
+  | { type: 'drained' };
+
+export function reason(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

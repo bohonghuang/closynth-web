@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import { loadSync } from '../../dist/engine/clysm/web/lib.mjs';
+
+const romPath = process.env.ROM || new URL('../../../vgmplay/ROM/pokeemerald.gba', import.meta.url);
+const module = await WebAssembly.compile(await readFile(new URL('../../dist/engine/closynth.wasm', import.meta.url)));
+const rom = await readFile(romPath);
+const bytes = rom.buffer.slice(rom.byteOffset, rom.byteOffset + rom.byteLength);
+const settings = { speedMilli: 1000, sampleRate: 32000, fps: 60, resampler: 'nearest' };
+const engine = () => loadSync(module).exports;
+
+test('real ROM, transport state, channel overrides and rate retuning', () => {
+  const player = engine();
+  const opened = player.openFile('pokeemerald.gba', bytes, settings);
+  assert.equal(opened.songs[0], '0');
+  const song = opened.songs.indexOf('390');
+  assert.ok(song >= 0);
+  assert.ok(opened.resamplers.includes('nearest'));
+  assert.equal(opened.frameSize, 533);
+  player.selectSong(song);
+  const first = player.snapshot(4);
+  assert.ok(first.tracks.length > 0);
+  const pcm = new Float32Array(1066);
+  let nonzero = [false, false];
+  let keys = false, moved = false, countdown = false;
+  for (let i = 0; i < 60 && !(nonzero.every(Boolean) && keys && moved && countdown); i++) {
+    assert.equal(player.renderInto(pcm, false), false);
+    pcm.forEach((sample, j) => {
+      assert.ok(Number.isFinite(sample));
+      if (sample !== 0) nonzero[j & 1] = true;
+    });
+    const snapshot = player.snapshot(4);
+    keys ||= snapshot.channels.some(channel => channel.keys.some(Boolean));
+    moved ||= snapshot.tracks.some((track, j) => track.position !== first.tracks[j].position);
+    countdown ||= snapshot.tracks.some(track => track.remaining > 0 && track.remaining < 1);
+  }
+  assert.ok(nonzero.every(Boolean) && keys && moved && countdown, JSON.stringify({ nonzero, keys, moved, countdown }));
+
+  const before = player.snapshot(4);
+  const track = before.tracks.find(track => track.position + 1 < track.total);
+  assert.ok(track);
+  player.stepTrack(track.index, 1, false);
+  const stepped = player.snapshot(4).tracks.find(row => row.index === track.index);
+  assert.equal(stepped.position, track.position + 1);
+  assert.equal(stepped.remaining, 0);
+
+  const index = before.channels[0].index;
+  player.setChannel('mute', index);
+  assert.equal(player.snapshot(4).channels[0].enabled, false);
+  player.setChannel('solo', index);
+  assert.deepEqual(player.snapshot(4).channels.filter(channel => channel.enabled).map(channel => channel.index), [index]);
+  player.setChannel('solo', index);
+  assert.ok(player.snapshot(4).channels.every(channel => channel.enabled));
+  player.setChannel('invert', 0);
+  assert.ok(player.snapshot(4).channels.every(channel => !channel.enabled));
+  player.setChannel('invert', 0);
+
+  const original = player.snapshot(4);
+  assert.equal(player.configure({ ...settings, sampleRate: 44100 }), 735);
+  assert.deepEqual(player.snapshot(4), original);
+  const resized = new Float32Array(1470);
+  assert.equal(player.renderInto(resized, false), false);
+  assert.ok(resized.every(Number.isFinite));
+  player.enterSynth();
+  const frozen = player.snapshot(4).tracks.map(track => track.position);
+  assert.equal(player.renderInto(resized, true), false);
+  assert.deepEqual(player.snapshot(4).tracks.map(track => track.position), frozen);
+});
+
+test('empty, unknown and unavailable backends do not open', () => {
+  assert.throws(() => engine().openFile('empty.gba', new Uint8Array(0).buffer, settings));
+  assert.throws(() => engine().openFile('valid.unknown', bytes, settings), /Unrecognized file format/);
+  assert.throws(() => engine().openFile('valid.sdat', bytes, settings), /backend/i);
+});
