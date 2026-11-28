@@ -5,7 +5,7 @@ export function sourceFrame(deviceFrames: number, engineRate: number, deviceRate
 }
 
 export function initialLead(frameSize: number, fps: number) {
-  return frameSize * Math.max(2, Math.min(120, Math.round(fps / 6)));
+  return frameSize * Math.max(2, Math.round(fps / 30));
 }
 
 export function refillTarget(deviceFrames: number, engineRate: number, deviceRate: number, lead: number) {

@@ -18,7 +18,7 @@ ROMs are opened locally through the file picker or drag-and-drop. Do not upload 
 
 - The playback button follows the logo. A secondary action enters Synth; either primary or secondary activation in Synth returns directly to Play without replacing the audio stream.
 - A channel number toggles mute on primary activation and solo on secondary activation.
-- Piano gestures use the same `channel-note-on` and `channel-note-off` API as the TUI. Pointer paths are split at key boundaries; velocity is the entry depth relative to the key's own height.
+- Piano gestures use the same `channel-note-on` and `channel-note-off` API as the TUI. Sample the pointer event's actual position without filling in skipped keys. Velocity is the hit depth relative to the key's own height; keep only the latest unrendered hit per channel.
 - Track arrows step relative to the current event; event rows jump to the clicked index. Primary activation emits; secondary activation navigates without emitting. Reset the outstanding track timer even when jumping to the current event; an emitted event can then set its own timer.
 
 ## Build and verification

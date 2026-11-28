@@ -1,5 +1,6 @@
 import { AudioDevice } from './audio-device.ts';
 import { element } from './dom.ts';
+import { stagePianoNote, type PendingPianoNotes } from './piano-input.ts';
 import { Panels } from './panels.ts';
 import { desktop, Playlist } from './playlist.ts';
 import { defaults, reason, type Command, type Request, type Snapshot, type State, type WorkerMessage } from './protocol.ts';
@@ -41,23 +42,20 @@ const catalogs = new Map<number, string[]>();
 const timeline = new VisualTimeline();
 const audio = new AudioDevice(updateControls, audioFailed);
 
-type PianoCommand = Extract<Command, { type: 'pianoNotes' }>;
-let pianoStartup: PianoCommand[] | undefined;
+type PianoCommand = Extract<Command, { type: 'pianoNote' }>;
+let pianoStartup: PendingPianoNotes | undefined;
 
-function playPiano(channel: number, notes: PianoCommand['notes']) {
+function playPiano(channel: number, note: PianoCommand['note']) {
   if (!loaded || state.draining) return;
-  const command: PianoCommand = { type: 'pianoNotes', channel, notes };
-  if (pianoStartup) { pianoStartup.push(command); return; }
+  if (pianoStartup) { stagePianoNote(pianoStartup, channel, note); return; }
   if (state.phase === 'PLAY' || state.phase === 'SYNTH' || pending?.type === 'synth') {
-    if (activeEpoch && audio.suspended && notes.some(Boolean)) {
+    if (activeEpoch && audio.suspended && note) {
       const epoch = activeEpoch;
       void audio.unlock().catch(error => audioFailed(epoch, `Cannot resume audio: ${reason(error)}`));
     }
-    send(command);
-  } else if (!pending && notes.some(Boolean)) {
-    // Unlock from the pointer gesture. The Worker will render the whole gesture
-    // in order, including a release that arrives before the device is ready.
-    pianoStartup = [command];
+    send({ type: 'pianoNote', channel, note });
+  } else if (!pending && note) {
+    pianoStartup = new Map([[channel, note]]);
     void transport('synth');
   }
 }
@@ -129,7 +127,10 @@ async function transport(type: 'play' | 'pause' | 'synth') {
     if (session !== sessionId || pending?.id !== id) return;
     send({ type }, id);
     if (type === 'synth' && pianoStartup) {
-      for (const command of pianoStartup) send(command);
+      for (const [channel, note] of pianoStartup) {
+        if (note) send({ type: 'pianoNote', channel, note: { key: note.key, velocity: note.velocity } });
+        if (!note || note.release) send({ type: 'pianoNote', channel, note: null });
+      }
       pianoStartup = undefined;
     }
   } catch (error) {

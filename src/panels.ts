@@ -1,5 +1,5 @@
 import { element } from './dom.ts';
-import { blackHalf, blackHeightRatio, pianoKey, pianoKeys, pianoVelocity, tracePiano, whites, type PianoPoint } from './piano-keys.ts';
+import { blackHalf, blackHeightRatio, pianoKey, pianoKeys, pianoVelocity, whites } from './piano-keys.ts';
 import type { ChannelAction, ChannelState, KeyWords, PianoNote, Snapshot, TrackState } from './protocol.ts';
 import { secondaryAction } from './secondary-action.ts';
 
@@ -7,7 +7,7 @@ type Actions = {
   channel(action: ChannelAction, index: number): void;
   step(index: number, delta: -1 | 1, emit: boolean): void;
   jump(index: number, position: number, emit: boolean): void;
-  piano(index: number, notes: PianoNote[]): void;
+  piano(index: number, note: PianoNote): void;
 };
 
 function button(label: string, className: string, click: () => void): HTMLButtonElement {
@@ -52,28 +52,23 @@ class Piano {
   private readonly backgroundContext = this.background.getContext('2d')!;
   private keys: KeyWords = [0, 0, 0, 0];
   busy = false;
-  private pointer?: { id: number; point: PianoPoint; key: number | null };
+  private pointer?: { id: number; key: number | null };
 
-  constructor(index: number, private readonly notes: (notes: PianoNote[]) => void) {
+  constructor(index: number, private readonly note: (note: PianoNote) => void) {
     this.canvas.className = 'piano';
     this.canvas.id = `piano-${index}`;
     this.canvas.setAttribute('role', 'img');
     this.canvas.setAttribute('aria-label', `Channel ${index} keyboard`);
     this.canvas.addEventListener('pointerdown', event => {
       if (event.button !== 0 || this.busy || this.pointer) return;
-      const rect = this.canvas.getBoundingClientRect();
-      const point = { x: (event.clientX - rect.left) * whites / rect.width, y: (event.clientY - rect.top) / rect.height };
-      const key = pianoKey(point.x, point.y);
-      if (key === null) return;
       event.preventDefault();
       this.canvas.setPointerCapture(event.pointerId);
-      this.pointer = { id: event.pointerId, point, key };
-      this.notes([{ key, velocity: pianoVelocity(key, point.y) }]);
+      this.pointer = { id: event.pointerId, key: null };
+      this.move(event);
     });
     this.canvas.addEventListener('pointermove', event => this.move(event));
     this.canvas.addEventListener('pointerup', event => {
       if (this.pointer?.id !== event.pointerId) return;
-      this.move(event, true);
       this.release();
     });
     for (const type of ['pointercancel', 'lostpointercapture'] as const) {
@@ -86,30 +81,18 @@ class Piano {
     if (!pointer) return;
     this.pointer = undefined;
     if (this.canvas.hasPointerCapture(pointer.id)) this.canvas.releasePointerCapture(pointer.id);
-    if (pointer.key !== null) this.notes([null]);
+    if (pointer.key !== null) this.note(null);
   }
 
-  private move(event: PointerEvent, end = false): void {
+  private move(event: PointerEvent): void {
     const pointer = this.pointer;
     if (!pointer || pointer.id !== event.pointerId) return;
     const { left, top, width, height } = this.canvas.getBoundingClientRect();
-    const notes: PianoNote[] = [];
-    const visit = (key: number | null, y: number) => {
-      if (pointer.key === key) return;
-      pointer.key = key;
-      notes.push(key === null ? null : { key, velocity: pianoVelocity(key, y) });
-    };
-    for (const sample of event.getCoalescedEvents?.() ?? []) this.traceSample(pointer, sample, left, top, width, height, visit);
-    this.traceSample(pointer, event, left, top, width, height, visit);
-    if (end) visit(null, 0);
-    if (notes.length) this.notes(notes);
-  }
-
-  private traceSample(pointer: NonNullable<Piano['pointer']>, event: PointerEvent, left: number, top: number,
-                      width: number, height: number, visit: (key: number | null, y: number) => void): void {
-    const point = { x: (event.clientX - left) * whites / width, y: (event.clientY - top) / height };
-    tracePiano(pointer.point, point, visit);
-    pointer.point = point;
+    const y = (event.clientY - top) / height;
+    const key = pianoKey((event.clientX - left) * whites / width, y);
+    if (key === pointer.key) return;
+    pointer.key = key;
+    this.note(key === null ? null : { key, velocity: pianoVelocity(key, y) });
   }
 
   resize(width: number, height: number): void {
@@ -178,7 +161,7 @@ class ChannelRow {
     const label = String(index).padStart(2, '0');
     this.node.id = `channel-${index}`;
     this.node.className = 'channel-line';
-    this.piano = new Piano(index, notes => actions.piano(index, notes));
+    this.piano = new Piano(index, note => actions.piano(index, note));
     this.pick = button(label, 'channel-pick channel-number', () => actions.channel('mute', index));
     secondaryAction(this.pick, () => actions.channel('solo', index));
     this.pick.setAttribute('aria-label', `Mute channel ${index}`);

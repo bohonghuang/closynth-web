@@ -67,7 +67,7 @@ export type Command =
   | { type: 'selectSong'; index: number }
   | { type: 'configure'; settings: Settings }
   | { type: 'setChannel'; action: ChannelAction; index: number }
-  | { type: 'pianoNotes'; channel: number; notes: PianoNote[] }
+  | { type: 'pianoNote'; channel: number; note: PianoNote }
   | { type: 'stepTrack'; index: number; delta: -1 | 1; emit: boolean }
   | { type: 'jumpTrack'; index: number; position: number; emit: boolean }
   | { type: 'attachAudio'; epoch: number; port: MessagePort; deviceRate: number };
