@@ -345,7 +345,7 @@ export class Panels {
         this.fields.some((field, i) => field !== snapshot.channelFields[i])) {
       this.fields = snapshot.channelFields;
       this.channelScroll.style.setProperty('--field-columns', this.fields.map(field => `max(4rem, ${field.length + 1}ch)`).join(' '));
-      this.channelFields.replaceChildren(span('channel-extra', 'Channel'), span('channel-extra', 'Keyboard'),
+      this.channelFields.replaceChildren(span('channel-extra', 'Chn.'), span('channel-extra', 'Keyboard'),
         span('channel-extra', 'Voices'), ...this.fields.map((field) => span('channel-extra', field)));
       for (const row of this.channels) row.setFields(this.fields.length);
     }

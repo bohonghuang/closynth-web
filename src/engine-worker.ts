@@ -116,15 +116,11 @@ function control(request: Exclude<Request, { type: 'open' }>) {
       break;
     case 'synth':
       if (state.draining) break;
-      if (state.phase === 'SYNTH') {
-        state.phase = 'PLAY';
-      } else {
-        if (state.ended) { engine.resetSong(); capture = true; }
-        engine.enterSynth();
-        if (!live()) audio = 'replace';
-        state.phase = 'SYNTH';
-        state.ended = false;
-      }
+      if (state.ended) { engine.resetSong(); capture = true; }
+      engine.enterSynth();
+      if (!live()) audio = 'replace';
+      state.phase = 'SYNTH';
+      state.ended = false;
       break;
     case 'selectSong': {
       if (request.index === state.selected) break;

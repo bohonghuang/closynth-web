@@ -92,7 +92,7 @@ h2 { font-size: 1rem; color: var(--accent); }
 .channel-scroll { min-inline-size: 0; }
 .channel-line { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .4rem; align-items: center; padding: .3rem .6rem; }
 .channel-line + .channel-line { border-top: 1px solid #2f2841; }
-.channel-line .channel-number { color: var(--active); white-space: nowrap; font: .82rem var(--mono); min-inline-size: 44px; touch-action: manipulation; }
+.channel-line .channel-number { --button-size: 44px; color: var(--active); white-space: nowrap; font: .82rem var(--mono); inline-size: var(--button-size); block-size: var(--button-size); min-block-size: 0; padding: 0; touch-action: manipulation; }
 .channel-line.is-muted .channel-number { color: var(--danger); }
 .channel-line.is-solo .channel-number { border-color: var(--active); }
 .channel-line .piano { display: block; inline-size: 100%; min-inline-size: 0; block-size: 20px; }
@@ -114,7 +114,14 @@ h2 { font-size: 1rem; color: var(--accent); }
 .event-fill { position: absolute; inset: 0; z-index: -1; background: #50dd8a; transform-origin: left center; transform: scaleX(0); }
 
 @media (min-width: 768px) and (min-height: 560px) {
-  body { block-size: 100vh; block-size: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  body {
+    inline-size: 100vw;
+    inline-size: 100dvi;
+    block-size: 100vh;
+    block-size: 100dvb;
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
   .topbar { padding: .55rem .75rem; }
   #playlist-toggle, #playlist-close, #settings-toggle, .playlist-backdrop { display: none; }
   .settings { display: flex; flex: 0 1 auto; }
@@ -124,12 +131,15 @@ h2 { font-size: 1rem; color: var(--accent); }
   .playlist { position: static; z-index: auto; inline-size: auto; block-size: auto; grid-column: 1; grid-row: 1 / 3; border-radius: .65rem; }
   .channels { grid-column: 2; grid-row: 1; }
   .tracks { grid-column: 2; grid-row: 2; }
-  .channel-scroll, .track-scroll { overflow: auto; min-block-size: 0; flex: 1; }
-  .channel-line { grid-template-columns: 3.65rem 23rem 2.8rem var(--field-columns,); inline-size: max-content; min-inline-size: 100%; font: .75rem var(--mono); }
+  .channel-scroll, .track-scroll { flex: 1; min-block-size: 0; }
+  .channel-scroll { overflow: auto; }
+  .track-scroll { overflow: auto hidden; }
+  .channel-line { grid-template-columns: 32px 34.5rem 2.8rem var(--field-columns,); inline-size: max-content; min-inline-size: 100%; font: .75rem var(--mono); }
   .channel-scroll .channel-list { inline-size: max-content; min-inline-size: 100%; }
   .channel-extra { display: inline-block; white-space: nowrap; }
   .channel-fields:not([hidden]) { display: grid; position: sticky; inset-block-start: 0; z-index: 1; color: var(--dim); background: var(--layer); border-bottom: 1px solid var(--edge); }
-  .channel-pick { min-block-size: 32px; padding: .2rem .3rem; }
+  .channel-line .channel-number { --button-size: 32px; }
+  .channel-fields > :first-child { text-align: center; }
   .track-list { display: flex; inline-size: max-content; block-size: 100%; }
   .track-card { flex: none; inline-size: var(--track-width, 16ch); font-family: var(--mono); }
   .track-arrow { min-block-size: 28px; min-inline-size: 28px; }

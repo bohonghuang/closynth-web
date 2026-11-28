@@ -62,12 +62,12 @@ function updateControls() {
   controls.setEnabled(idle && !state.draining);
   panels.setBusy(!idle);
   playlist.setBusy(!idle);
-  const action = suspended ? 'Resume audio' : live ? 'Pause' : 'Play';
-  const secondary = state.phase === 'SYNTH' ? 'Exit Synth' : 'Enter Synth';
+  const action = state.phase === 'SYNTH' ? 'Exit Synth' : suspended ? 'Resume audio' : live ? 'Pause' : 'Play';
   play.textContent = state.phase === 'PLAY' && !suspended ? '⏸' : '▶';
-  play.dataset.mode = suspended ? 'PAUSE' : state.phase;
+  play.dataset.mode = suspended && state.phase !== 'SYNTH' ? 'PAUSE' : state.phase;
   play.setAttribute('aria-label', action);
-  play.title = `${action} · right-click, hold, or Shift+Enter: ${secondary}`;
+  play.title = state.phase === 'SYNTH' ? 'Click, right-click, or hold to exit Synth'
+    : `${action} · right-click, hold, or Shift+Enter: Enter Synth`;
   const label = state.ended ? 'STOP / ENDED' : live && !audioStarted ? 'STARTING' : state.phase;
   if (phase.textContent !== label) phase.textContent = label;
 }
@@ -146,7 +146,7 @@ function failOpen(error: string) {
   pending = undefined;
   worker?.terminate();
   worker = undefined;
-  filename.textContent = 'no file';
+  filename.textContent = 'No file...';
   filename.title = 'Open file';
   showError(`Cannot open ${name}: ${error}`);
   updateControls();
@@ -301,12 +301,13 @@ function draw() {
 requestAnimationFrame(draw);
 
 play.addEventListener('click', () => {
+  if (state.phase === 'SYNTH') { void transport('pause'); return; }
   if (activeEpoch && audio.suspended) {
     const epoch = activeEpoch;
     void audio.unlock().catch(error => audioFailed(epoch, `Cannot resume audio: ${reason(error)}`));
     return;
   }
-  void transport(state.phase === 'PLAY' || state.phase === 'SYNTH' ? 'pause' : 'play');
+  void transport(state.phase === 'PLAY' ? 'pause' : 'play');
 });
-secondaryAction(play, () => { void transport('synth'); });
+secondaryAction(play, () => { void transport(state.phase === 'SYNTH' ? 'pause' : 'synth'); });
 window.addEventListener('pagehide', () => { worker?.terminate(); audio.close(); });

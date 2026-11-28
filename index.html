@@ -11,11 +11,11 @@
   <body>
     <header class="topbar">
       <div class="topline">
+        <h1>Closynth</h1>
         <div class="transport">
           <button id="play" type="button" disabled aria-label="Play" title="Play · right-click for Synth">▶</button>
           <output id="phase" class="sr-only" aria-live="polite">STOP</output>
         </div>
-        <h1>Closynth</h1>
         <input id="file" type="file" aria-label="Open music file" hidden>
         <button id="playlist-toggle" type="button" aria-controls="playlist" aria-expanded="false">Playlist</button>
         <div class="numeric"><label for="bpm">BPM</label><output id="bpm" class="numeric-field">–</output></div>
@@ -59,7 +59,7 @@
     <main class="workspace">
       <div id="playlist-backdrop" class="playlist-backdrop" hidden></div>
       <section id="playlist" class="panel playlist" aria-labelledby="playlist-title">
-        <div class="panel-heading"><h2 id="playlist-title">Playlist</h2><button id="filename" class="truncate" type="button" title="Open file">no file</button><button id="playlist-close" type="button" aria-label="Close playlist">Close</button></div>
+        <div class="panel-heading"><h2 id="playlist-title">Playlist</h2><button id="filename" class="truncate" type="button" title="Open file">No file...</button><button id="playlist-close" type="button" aria-label="Close playlist">Close</button></div>
         <div class="search">
           <input id="search" type="search" aria-label="Search songs" placeholder="Search songs" autocomplete="off" disabled>
           <button id="search-clear" type="button" disabled>Clear search</button>
