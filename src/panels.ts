@@ -5,6 +5,7 @@ import { secondaryAction } from './secondary-action.ts';
 type Actions = {
   channel(action: ChannelAction, index: number): void;
   step(index: number, delta: -1 | 1, emit: boolean): void;
+  jump(index: number, position: number, emit: boolean): void;
 };
 
 function button(label: string, className: string, click: () => void): HTMLButtonElement {
@@ -73,7 +74,7 @@ class Piano {
     this.canvas.height = this.background.height = height;
     const ctx = this.backgroundContext;
     const unit = width / whites;
-    const blackHeight = Math.round(height * 0.62);
+    const blackHeight = height / 2;
     ctx.fillStyle = '#686277';
     ctx.fillRect(0, 0, width, height);
     ctx.fillStyle = '#eeeaf4';
@@ -99,7 +100,7 @@ class Piano {
     if (width === 1 && height === 1) return; // Not yet measured.
     const ctx = this.context;
     const unit = width / whites;
-    const blackHeight = Math.round(height * 0.62);
+    const blackHeight = height / 2;
     ctx.drawImage(this.background, 0, 0);
     for (let word = 0; word < 4; word++) {
       for (let bits = this.keys[word]; bits !== 0; bits &= bits - 1) {
@@ -181,15 +182,17 @@ class TrackRow {
   private readonly extent = document.createElement('div');
   private readonly window = document.createElement('div');
   private readonly fill = span('event-fill');
-  private readonly visible: { node: HTMLDivElement; label: Text }[] = [];
+  private readonly visible: { node: HTMLButtonElement; label: Text }[] = [];
   private readonly stepButtons: HTMLButtonElement[];
   private readonly resize: ResizeObserver;
   private catalog: string[] = [];
   private position = -1;
   private serial = -1;
+  private readonly jump: Actions['jump'];
   private busy = false;
 
   constructor(readonly index: number, actions: Actions) {
+    this.jump = actions.jump;
     this.node.id = `track-${index}`;
     this.node.className = 'track-card';
     const header = document.createElement('header');
@@ -198,10 +201,10 @@ class TrackRow {
     title.textContent = `Track ${index}`;
     this.stepButtons = ([-1, 1] as const).map(delta => {
       const label = delta < 0 ? 'Previous event' : 'Next event';
-      const arrow = button(delta < 0 ? '‹' : '›', 'track-arrow', () => actions.step(index, delta, false));
+      const arrow = button(delta < 0 ? '‹' : '›', 'track-arrow', () => actions.step(index, delta, true));
       arrow.setAttribute('aria-label', `${label}, Track ${index}`);
-      arrow.title = `${label} · right-click, hold, or Shift+Enter to emit and step`;
-      secondaryAction(arrow, () => actions.step(index, delta, true));
+      arrow.title = `${label} · right-click, hold, or Shift+Enter to step without emitting`;
+      secondaryAction(arrow, () => actions.step(index, delta, false));
       return arrow;
     });
     header.append(title, ...this.stepButtons);
@@ -245,6 +248,7 @@ class TrackRow {
   setBusy(busy: boolean): void {
     this.busy = busy;
     for (const arrow of this.stepButtons) disabled(arrow, busy || !this.catalog.length);
+    for (const { node } of this.visible) disabled(node, busy);
   }
 
   dispose(): void {
@@ -264,8 +268,10 @@ class TrackRow {
     this.window.style.transform = `translateY(${first * eventHeight}px)`;
     while (this.visible.length > count) this.visible.pop()!.node.remove();
     while (this.visible.length < count) {
-      const node = document.createElement('div');
-      node.className = 'event';
+      const node = button('', 'event', () => this.jump(this.index, Number(node.dataset.position), true));
+      node.title = 'Jump and emit · right-click, hold, or Shift+Enter to jump without emitting';
+      secondaryAction(node, () => this.jump(this.index, Number(node.dataset.position), false));
+      disabled(node, this.busy);
       this.visible.push({ node, label: textIn(node) });
       this.window.append(node);
     }
@@ -273,6 +279,7 @@ class TrackRow {
     for (let i = 0; i < count; i++) {
       const { node, label } = this.visible[i];
       const index = first + i;
+      node.dataset.position = String(index);
       const current = index === this.position;
       node.classList.toggle('current', current);
       if (current) node.prepend(this.fill);

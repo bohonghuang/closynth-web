@@ -228,6 +228,17 @@
             (t (error "Unknown channel action ~A" action)))))
   nil)
 
+(defun emit-track-event (session events position)
+  (let* ((player (session-player session)) (event (aref events position)))
+    (with-live-settings (session)
+      (let ((*bpm* (player-bpm player)))
+        (unwind-protect
+             (event-emit (setf (aref events position)
+                               (etypecase event
+                                 (structure-object (copy-structure event))
+                                 (vector (copy-seq event)))) player)
+          (setf (aref events position) event))))))
+
 (defun step-track (index delta emit)
   (let* ((session *session*) (player (session-player session))
          (track (aref (player-tracks player) index)) (events (track-events track))
@@ -236,19 +247,23 @@
     (when (>= last 0)
       (let ((from (min last (max 0 (track-position track)))))
         (setf (track-position track) from)
-        (when emit
-          (let ((event (aref events from)))
-            (with-live-settings (session)
-              (let ((*bpm* (player-bpm player)))
-                (unwind-protect
-                     (event-emit (setf (aref events from)
-                                       (etypecase event
-                                         (structure-object (copy-structure event))
-                                         (vector (copy-seq event)))) player)
-                  (setf (aref events from) event))))))
+        (when emit (emit-track-event session events from))
         (when (and (eq events (track-events track)) (= from (track-position track)))
           (setf (track-position track) (min last (max 0 (+ from delta)))))))
     (refresh-tracks session))
+  nil)
+
+(defun jump-track (index position emit)
+  (let* ((session *session*)
+         (track (aref (player-tracks (session-player session)) index))
+         (events (track-events track)))
+    (when (< -1 position (length events))
+      (setf (track-timer track) 0
+            (track-position track) position)
+      (when emit (emit-track-event session events position))
+      ;; Re-selecting the current event also cancels its outstanding wait.
+      (incf (track-view-event-serial (aref (session-track-views session) index)))
+      (refresh-tracks session)))
   nil)
 
 (defun track-state (view index preview)
@@ -317,5 +332,6 @@
 (js:export "enterSynth" #'enter-synth)
 (js:export "setChannel" #'set-channel)
 (js:export "stepTrack" #'step-track)
+(js:export "jumpTrack" #'jump-track)
 (js:export "snapshot" #'snapshot)
 (js:export "renderInto" #'render-into)

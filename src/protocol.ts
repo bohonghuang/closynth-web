@@ -51,6 +51,7 @@ export interface Engine {
   enterSynth(): void;
   setChannel(action: ChannelAction, index: number): void;
   stepTrack(index: number, delta: -1 | 1, emit: boolean): void;
+  jumpTrack(index: number, position: number, emit: boolean): void;
   snapshot(previewRows: number): Snapshot;
   renderInto(pcm: Float32Array<ArrayBuffer>, synth: boolean): boolean;
 }
@@ -62,6 +63,7 @@ export type Command =
   | { type: 'configure'; settings: Settings }
   | { type: 'setChannel'; action: ChannelAction; index: number }
   | { type: 'stepTrack'; index: number; delta: -1 | 1; emit: boolean }
+  | { type: 'jumpTrack'; index: number; position: number; emit: boolean }
   | { type: 'attachAudio'; epoch: number; port: MessagePort; deviceRate: number };
 
 export type Request = Command & { sessionId: number; requestId: number };

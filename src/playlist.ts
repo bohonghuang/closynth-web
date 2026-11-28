@@ -14,7 +14,6 @@ export class Playlist {
   private readonly closeButton = element<HTMLButtonElement>('playlist-close');
   private readonly backdrop = element('playlist-backdrop');
   private readonly search = element<HTMLInputElement>('search');
-  private readonly clear = element<HTMLButtonElement>('search-clear');
   private readonly error = element('playlist-error');
   private readonly empty = element('playlist-empty');
   private readonly list = element('songs');
@@ -40,10 +39,6 @@ export class Playlist {
     this.backdrop.addEventListener('click', () => this.close());
     desktop.addEventListener('change', () => this.close(false));
     this.search.addEventListener('input', () => this.filter());
-    this.clear.addEventListener('click', () => {
-      this.search.value = '';
-      this.filter();
-    });
     this.list.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLButtonElement>('button[data-index]');
       if (!button || this.busy) return;
@@ -74,7 +69,7 @@ export class Playlist {
       return { match: song.toLowerCase(), item, button };
     });
     this.list.replaceChildren(items);
-    this.search.disabled = this.clear.disabled = songs.length === 0;
+    this.search.disabled = songs.length === 0;
     this.filter();
   }
 

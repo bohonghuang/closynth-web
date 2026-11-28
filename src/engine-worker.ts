@@ -151,6 +151,10 @@ function control(request: Exclude<Request, { type: 'open' }>) {
       engine.setChannel(request.action, request.index);
       capture = !live();
       break;
+    case 'jumpTrack':
+      engine.jumpTrack(request.index, request.position, request.emit);
+      capture = !live();
+      break;
     case 'stepTrack':
       engine.stepTrack(request.index, request.delta, request.emit);
       capture = !live();

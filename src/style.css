@@ -81,21 +81,20 @@ h2 { font-size: 1rem; color: var(--accent); }
   flex-direction: column;
 }
 .playlist.is-open { display: flex; }
-.search { display: flex; gap: .35rem; padding: .5rem; }
+.search { display: flex; padding: .5rem; }
 .search input { flex: 1 1 0; inline-size: 0; }
-.search button { flex: 0 0 auto; }
 .song-scroll { overflow-y: auto; min-block-size: 0; flex: 1; overscroll-behavior: contain; }
 .songs, .channel-list { list-style: none; padding: 0; margin: 0; }
 .songs { display: grid; gap: .2rem; padding: .25rem .5rem .5rem; }
 .song { background: transparent; inline-size: 100%; text-align: left; border-color: transparent; }
 .song[aria-current="true"] { background: #442b65; color: #f4e7ff; border-color: var(--accent); }
 .channel-scroll { min-inline-size: 0; }
-.channel-line { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .4rem; align-items: center; padding: .3rem .6rem; }
+.channel-line { --button-size: 44px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .4rem; align-items: center; padding: .3rem .6rem; }
 .channel-line + .channel-line { border-top: 1px solid #2f2841; }
-.channel-line .channel-number { --button-size: 44px; color: var(--active); white-space: nowrap; font: .82rem var(--mono); inline-size: var(--button-size); block-size: var(--button-size); min-block-size: 0; padding: 0; touch-action: manipulation; }
+.channel-line .channel-number { color: var(--active); white-space: nowrap; font: .82rem var(--mono); inline-size: var(--button-size); block-size: var(--button-size); min-block-size: 0; padding: 0; touch-action: manipulation; }
 .channel-line.is-muted .channel-number { color: var(--danger); }
 .channel-line.is-solo .channel-number { border-color: var(--active); }
-.channel-line .piano { display: block; inline-size: 100%; min-inline-size: 0; block-size: 20px; }
+.channel-line .piano { display: block; inline-size: 100%; min-inline-size: 0; block-size: calc(var(--button-size) - 2px); }
 .channel-fields, .channel-extra { display: none; }
 .track-scroll { min-inline-size: 0; }
 .track-list { display: grid; gap: .4rem; padding: .45rem; min-inline-size: 0; }
@@ -109,7 +108,8 @@ h2 { font-size: 1rem; color: var(--accent); }
 .events { position: relative; overflow: hidden auto; overflow-anchor: none; block-size: calc(5 * var(--event-height)); }
 .event-extent { position: relative; }
 .event-window { position: absolute; inset: 0 0 auto; }
-.event { padding-inline: .3rem; white-space: pre; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; block-size: var(--event-height); line-height: var(--event-height); }
+.event { display: block; inline-size: 100%; min-block-size: 0; border: 0; border-radius: 0; background: transparent; padding: 0 .3rem; font: inherit; text-align: start; white-space: pre; overflow: hidden; text-overflow: ellipsis; block-size: var(--event-height); line-height: var(--event-height); }
+.event:not(.current):hover { background: var(--control); }
 .event.current { position: relative; isolation: isolate; background: #cfd8dc; color: #151220; border-radius: .2rem; font-weight: 600; }
 .event-fill { position: absolute; inset: 0; z-index: -1; background: #50dd8a; transform-origin: left center; transform: scaleX(0); }
 
@@ -134,11 +134,11 @@ h2 { font-size: 1rem; color: var(--accent); }
   .channel-scroll, .track-scroll { flex: 1; min-block-size: 0; }
   .channel-scroll { overflow: auto; }
   .track-scroll { overflow: auto hidden; }
-  .channel-line { grid-template-columns: 32px 34.5rem 2.8rem var(--field-columns,); inline-size: max-content; min-inline-size: 100%; font: .75rem var(--mono); }
+  .channel-line { --button-size: 32px; grid-template-columns: var(--button-size) 34.5rem 2.8rem var(--field-columns,); inline-size: max-content; min-inline-size: 100%; font: .75rem var(--mono); }
   .channel-scroll .channel-list { inline-size: max-content; min-inline-size: 100%; }
   .channel-extra { display: inline-block; white-space: nowrap; }
   .channel-fields:not([hidden]) { display: grid; position: sticky; inset-block-start: 0; z-index: 1; color: var(--dim); background: var(--layer); border-bottom: 1px solid var(--edge); }
-  .channel-line .channel-number { --button-size: 32px; }
+  .channel-line > .channel-extra:nth-child(n+3) { text-align: end; }
   .channel-fields > :first-child { text-align: center; }
   .track-list { display: flex; inline-size: max-content; block-size: 100%; }
   .track-card { flex: none; inline-size: var(--track-width, 16ch); font-family: var(--mono); }

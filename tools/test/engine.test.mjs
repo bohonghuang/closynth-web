@@ -21,6 +21,15 @@ test('real ROM, transport state, channel overrides and rate retuning', () => {
   player.selectSong(song);
   const first = player.snapshot(4);
   assert.ok(first.tracks.length > 0);
+  const program = first.channelFields.indexOf('program');
+  const trackZero = player.snapshot(-1).tracks.find(row => row.index === 0);
+  const programChange = trackZero.rows.indexOf('PROGRAM-CHANGE');
+  assert.ok(program >= 0 && programChange >= 0);
+  player.jumpTrack(0, programChange, false);
+  assert.equal(player.snapshot(4).channels[0].fields[program], first.channels[0].fields[program]);
+  player.jumpTrack(0, programChange, true);
+  assert.notEqual(player.snapshot(4).channels[0].fields[program], first.channels[0].fields[program]);
+  player.resetSong();
   const pcm = new Float32Array(1066);
   let nonzero = [false, false];
   let keys = false, moved = false, countdown = false;
@@ -33,9 +42,20 @@ test('real ROM, transport state, channel overrides and rate retuning', () => {
     const snapshot = player.snapshot(4);
     keys ||= snapshot.channels.some(channel => channel.keys.some(Boolean));
     moved ||= snapshot.tracks.some((track, j) => track.position !== first.tracks[j].position);
-    countdown ||= snapshot.tracks.some(track => track.remaining > 0 && track.remaining < 1);
+    countdown = snapshot.tracks.some(track => track.remaining > 0 && track.remaining < 1);
   }
   assert.ok(nonzero.every(Boolean) && keys && moved && countdown, JSON.stringify({ nonzero, keys, moved, countdown }));
+  const waiting = player.snapshot(-1).tracks.find(row => row.remaining > 0 && row.remaining < 1);
+  assert.ok(waiting);
+  player.jumpTrack(waiting.index, waiting.position, false);
+  const reset = player.snapshot(-1).tracks.find(row => row.index === waiting.index);
+  assert.equal(reset.position, waiting.position);
+  assert.equal(reset.remaining, 0);
+  assert.ok(reset.eventSerial > waiting.eventSerial);
+  player.jumpTrack(waiting.index, waiting.total - 1, false);
+  const jumped = player.snapshot(-1).tracks.find(row => row.index === waiting.index);
+  assert.equal(jumped.position, waiting.total - 1);
+  assert.equal(jumped.remaining, 0);
 
   const before = player.snapshot(4);
   const track = before.tracks.find(track => track.position + 1 < track.total);

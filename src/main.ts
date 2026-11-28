@@ -42,7 +42,8 @@ const timeline = new VisualTimeline();
 const audio = new AudioDevice(updateControls, audioFailed);
 
 const panels = new Panels({ channel: (action, index) => send({ type: 'setChannel', action, index }),
-  step: (index, delta, emit) => send({ type: 'stepTrack', index, delta, emit }) });
+  step: (index, delta, emit) => send({ type: 'stepTrack', index, delta, emit }),
+  jump: (index, position, emit) => send({ type: 'jumpTrack', index, position, emit }) });
 const playlist = new Playlist(index => {
   playlist.setError('');
   structural({ type: 'selectSong', index });
