@@ -31,6 +31,12 @@ Use the checked-in npm lockfile (`npm ci`). `npm run check` runs TypeScript chec
 For changes to synthesis or the bridge, run `npm run build` followed by `ROM=/absolute/path/to/pokeemerald.gba node --test tools/test/engine.test.mjs`. This test needs a local ROM that contains song `390`; do not replace it with a bundled asset. For changes to PCM refill, the Worklet, or visual timing, run `node --test tools/test/audio-clock.test.mjs` with a Node version that supports TypeScript type stripping. For UI changes, inspect and exercise the affected controls in a browser; check a narrow touch viewport when changing responsive layout or gestures.
 Set `SDAT` and `BCSAR` to local Nintendo archives to additionally exercise Nitro and Citrus PCM production at the Web defaults.
 
+## GitHub Pages
+
+`.github/workflows/pages.yml` builds on pushes to `main` and can also be run manually from `main`. It installs Quicklisp and the latest Clysm GitHub release, cloning dependencies from their default branches. Set the repository Actions secret `CLOSYNTH_DEPS_TOKEN` to a fine-grained token with read-only Contents access to `closynth`, `closynth-cli`, `cl-nitro`, `cl-sappy`, `cl-xm`, and `cl-s3m`.
+
+Set Pages source to **GitHub Actions** and allow `main` in the `github-pages` environment. The workflow publishes only `dist/`, force-replaces `gh-pages` with a single commit, and deploys the same artifact through Pages. A push made with `GITHUB_TOKEN` does not itself trigger a Pages build.
+
 ## Commits
 
 After verification, commit the task's changes in every repository you modified, then push each commit from its current branch before replying. Include only changes made for the task; leave unrelated work untouched. Do not switch branches or force-push. If a push fails, leave the commit on its current local branch and report the error.

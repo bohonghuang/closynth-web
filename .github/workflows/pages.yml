@@ -1,0 +1,116 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Set up the Quicklisp path
+        run: echo "QUICKLISP_HOME=$RUNNER_TEMP/quicklisp" >> "$GITHUB_ENV"
+
+      - name: Clone Lisp dependencies
+        env:
+          GH_TOKEN: ${{ secrets.CLOSYNTH_DEPS_TOKEN }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          if [[ -z $GH_TOKEN ]]; then
+            echo '::error::Set CLOSYNTH_DEPS_TOKEN to a token with read-only Contents access to the private dependencies.'
+            exit 1
+          fi
+          projects="$QUICKLISP_HOME/local-projects"
+          mkdir -p "$projects"
+          for repo in closynth closynth-cli cl-nitro cl-sappy cl-xm cl-s3m; do
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+              clone --depth 1 "https://github.com/bohonghuang/$repo.git" "$projects/$repo"
+          done
+          for repo in cl-nintendo-ware cl-smf cl-sf2 array-spops binstruct parsonic buffered-streams cliff; do
+            git clone --depth 1 "https://github.com/bohonghuang/$repo.git" "$projects/$repo"
+          done
+
+      - name: Install Quicklisp
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sbcl
+          curl -fsSL https://beta.quicklisp.org/quicklisp.lisp -o "$RUNNER_TEMP/quicklisp.lisp"
+          sbcl --no-userinit --non-interactive --load "$RUNNER_TEMP/quicklisp.lisp" \
+            --eval '(quicklisp-quickstart:install :path (concatenate (quote string) (sb-ext:posix-getenv "QUICKLISP_HOME") "/"))'
+
+      - name: Install the latest Clysm release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --repo cxxxr/clysm --json tagName --jq .tagName)
+          echo "Installing Clysm $tag"
+          gh release download "$tag" --repo cxxxr/clysm --pattern 'clysm-*.tgz' --dir "$RUNNER_TEMP"
+          npm install --global --prefix "$RUNNER_TEMP/clysm" "$RUNNER_TEMP"/clysm-*.tgz
+          echo "$RUNNER_TEMP/clysm/bin" >> "$GITHUB_PATH"
+
+      - name: Build the player
+        run: |
+          npm ci
+          npm run build
+          node -e 'new WebAssembly.Module(require("node:fs").readFileSync("dist/engine/closynth.wasm"))'
+          touch dist/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/pages-artifact
+
+      - name: Replace the gh-pages branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          site="$RUNNER_TEMP/site"
+          mkdir "$site"
+          tar -xf "$RUNNER_TEMP/pages-artifact/artifact.tar" -C "$site"
+          git -C "$site" init --initial-branch=gh-pages
+          git -C "$site" add -A
+          git -C "$site" -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Deploy ${GITHUB_SHA}"
+          git -C "$site" -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            push --force "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/gh-pages
+
+      # A push authenticated with GITHUB_TOKEN does not trigger branch-based Pages builds.
+      - uses: actions/deploy-pages@v4
+        id: pages
