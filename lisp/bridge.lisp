@@ -221,7 +221,7 @@
 
 (defun enter-synth ()
   (loop for channel across (player-channels (session-player *session*)) when channel do
-    (closynth::channel-release-all-voices channel))
+    (map nil #'voice-release (channel-voices channel)))
   nil)
 
 (defun note-on (index key velocity)

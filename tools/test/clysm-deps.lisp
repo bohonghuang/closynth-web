@@ -27,10 +27,10 @@
                         float-features:double-float-positive-infinity
                         float-features:double-float-negative-infinity))
   (assert (eql infinity (read-from-string (prin1-to-string infinity)))))
-(let* ((source (closynth::make-resampled-source :resampler (closynth::make-linear-resampler)))
+(let* ((source (closynth:make-resampled-source :resampler (closynth:make-linear-resampler)))
        (voice (closynth:make-resampled-voice :source source))
        (closynth-cli:*resampler-override* (closynth-cli:find-resampler-class "nearest")))
   (assert closynth-cli:*resampler-override*)
   (closynth-cli:apply-resampler-override voice)
-  (assert (typep (closynth::resampled-source-resampler source) 'closynth::nearest-resampler)))
+  (assert (typep (closynth:resampled-source-resampler source) 'closynth:nearest-resampler)))
 (format t "Clysm infinities and nearest override passed.~%")

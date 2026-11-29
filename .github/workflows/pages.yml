@@ -41,7 +41,7 @@ jobs:
           fi
           projects="$QUICKLISP_HOME/local-projects"
           mkdir -p "$projects"
-          for repo in closynth closynth-cli cl-nitro cl-sappy cl-xm cl-s3m; do
+          for repo in closynth closynth-cli closynth.nintendo closynth.agb closynth.nitro closynth.citrus closynth.midi closynth.mod cl-nitro cl-sappy cl-xm cl-s3m; do
             git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
               clone --depth 1 "https://github.com/bohonghuang/$repo.git" "$projects/$repo"
           done
