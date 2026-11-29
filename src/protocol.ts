@@ -47,7 +47,7 @@ export type Phase = 'STOP' | 'PLAY' | 'PAUSE' | 'SYNTH';
 export type PianoNote = { key: number; velocity: number } | null;
 
 export interface Engine {
-  openFile(name: string, bytes: ArrayBuffer, settings: Settings): OpenResult;
+  openFile(name: string, bytes: ArrayBuffer, settings: Settings, soundFont?: ArrayBuffer): OpenResult;
   selectSong(index: number): void;
   resetSong(): void;
   configure(settings: Settings): number;
@@ -62,7 +62,7 @@ export interface Engine {
 }
 
 export type Command =
-  | { type: 'open'; module: WebAssembly.Module; hostUrl: string; file: File; settings: Settings }
+  | { type: 'open'; module: WebAssembly.Module; hostUrl: string; file: File; soundFont?: File; settings: Settings }
   | { type: 'play' | 'pause' | 'synth' }
   | { type: 'selectSong'; index: number }
   | { type: 'configure'; settings: Settings }

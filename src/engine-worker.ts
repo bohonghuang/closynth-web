@@ -56,9 +56,10 @@ async function open(request: Extract<Request, { type: 'open' }>) {
     const { loadSync } = await import(/* @vite-ignore */ request.hostUrl) as {
       loadSync(module: WebAssembly.Module): { exports: Engine };
     };
-    const bytes = await request.file.arrayBuffer();
+    const [bytes, soundFont] = await Promise.all([request.file.arrayBuffer(), request.soundFont?.arrayBuffer()]);
     engine = loadSync(request.module).exports;
-    const opened = engine.openFile(request.file.name, bytes, request.settings);
+    const opened = soundFont ? engine.openFile(request.file.name, bytes, request.settings, soundFont)
+      : engine.openFile(request.file.name, bytes, request.settings);
     state.settings = request.settings;
     frameSize = opened.frameSize;
     publish(request.requestId, 'detach', true, opened);

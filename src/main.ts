@@ -261,7 +261,7 @@ function workerFailed(event: ErrorEvent) {
   updateControls();
 }
 
-async function openFile(file: File) {
+async function openFile(file: File, soundFont?: File) {
   const session = ++sessionId;
   pianoStartup = undefined;
   detachAudio();
@@ -292,7 +292,7 @@ async function openFile(file: File) {
     });
     next.addEventListener('error', event => { if (worker === next) workerFailed(event); });
     send({ type: 'open', module, hostUrl: new URL('clysm/web/lib.mjs', assetRoot).href, file,
-      settings: state.settings }, id);
+      soundFont, settings: state.settings }, id);
   } catch (error) {
     if (session === sessionId) failOpen(reason(error));
   }
@@ -312,11 +312,24 @@ settings.addEventListener('keydown', event => {
 });
 desktop.addEventListener('change', () => showSettings(false));
 
+function openFiles(files: File[]) {
+  if (!files.length) return;
+  const midi = files.find(file => /\.midi?$/i.test(file.name));
+  const soundFont = files.find(file => /\.sf2$/i.test(file.name));
+  if (files.length === 2 && midi && soundFont) {
+    void openFile(midi, soundFont);
+  } else if (files.length === 1 && !midi && !soundFont) {
+    void openFile(files[0]);
+  } else {
+    showError('Open one music file, or select a MIDI file and a SoundFont together');
+  }
+}
+
 filename.addEventListener('click', () => fileInput.click());
 fileInput.addEventListener('change', () => {
-  const file = fileInput.files?.[0];
+  const files = Array.from(fileInput.files ?? []);
   fileInput.value = '';
-  if (file) void openFile(file);
+  openFiles(files);
 });
 window.addEventListener('dragover', event => {
   if (event.dataTransfer?.types.includes('Files')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; }
@@ -326,12 +339,11 @@ window.addEventListener('drop', event => {
   if (!data?.types.includes('Files')) return;
   event.preventDefault();
   const items = Array.from(data.items).filter(item => item.kind === 'file');
-  if (items.length > 1 || data.files.length !== 1 || items[0]?.webkitGetAsEntry()?.isDirectory) {
-    showError('Drop one file at a time');
+  if (items.some(item => item.webkitGetAsEntry()?.isDirectory)) {
+    showError('Open music files, not directories');
     return;
   }
-  const file = items[0]?.getAsFile() ?? data.files[0];
-  if (file) void openFile(file);
+  openFiles(Array.from(data.files));
 });
 
 function draw() {

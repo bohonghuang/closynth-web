@@ -10,6 +10,37 @@ const bytes = rom.buffer.slice(rom.byteOffset, rom.byteOffset + rom.byteLength);
 const settings = { speedMilli: 1000, sampleRate: 32000, fps: 60, resampler: 'nearest' };
 const engine = () => loadSync(module).exports;
 
+for (const [env, name, song] of [
+  ['SDAT', 'swan_sound_data.sdat', 'BGM_VS_NORAPOKE'],
+  ['BCSAR', 'mset.bcsar', 'BGM_CTR_MSET'],
+]) {
+  test(`${name}: ${song} at 32000 Hz / nearest`, { skip: !process.env[env] }, async t => {
+    const file = await readFile(process.env[env]);
+    const player = engine();
+    const opened = player.openFile(name, file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), settings);
+    const index = opened.songs.indexOf(song);
+    assert.ok(index >= 0);
+    assert.equal(opened.frameSize, 533);
+    player.selectSong(index);
+    const pcm = new Float32Array(2 * opened.frameSize);
+    let peak = 0;
+    let elapsed = 0;
+    const blocks = 240;
+    for (let i = 0; i < blocks; i++) {
+      const start = performance.now();
+      assert.equal(player.renderInto(pcm, false, true), false);
+      elapsed += performance.now() - start;
+      for (const sample of pcm) {
+        assert.ok(Number.isFinite(sample));
+        peak = Math.max(peak, Math.abs(sample));
+      }
+    }
+    assert.ok(peak > 0, 'expected audible PCM');
+    const budget = blocks * opened.frameSize / settings.sampleRate * 1000;
+    t.diagnostic(`${budget.toFixed(0)} ms audio in ${elapsed.toFixed(1)} ms (${(budget / elapsed).toFixed(2)}× realtime)`);
+  });
+}
+
 test('real ROM, transport state, channel overrides and output rate changes', () => {
   const player = engine();
   const opened = player.openFile('pokeemerald.gba', bytes, settings);

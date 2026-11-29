@@ -7,5 +7,5 @@
   (assert (member "390" (uiop:split-string output :separator '(#\Newline))
                   :test (lambda (a b) (string= a (string-trim '(#\Space #\Tab) b))))))
 (assert (closynth-cli:find-resampler-class "nearest"))
-(assert (eq :nitro (closynth-cli:detect-backend "fixture.sdat")))
+(assert (eq :nitro (closynth-cli.backends:detect-backend "fixture.sdat")))
 (format t "Native CLI smoke passed.~%")
