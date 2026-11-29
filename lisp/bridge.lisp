@@ -181,23 +181,10 @@
 
 (defun reset-song () (select-song (session-selected *session*)))
 
-(defun retune-effects (session old-rate new-rate)
-  (let ((seen (make-hash-table :test #'eq)))
-    (loop for channel across (player-channels (session-player session)) when channel do
-      (loop for ear across (channel-source channel) do
-        (loop for source = ear then (wrapper-audio-source-source source)
-              while (wrapper-audio-source-p source)
-              when (audio-effect-source-p source) do
-                (let ((effect (audio-effect-source-effect source)))
-                  (unless (gethash effect seen)
-                    (audio-effect-retune effect old-rate new-rate)
-                    (setf (gethash effect seen) t))))))))
-
 (defun configure (object)
-  (let* ((session *session*) (old (session-settings session)) (new (read-settings object))
-         (rate (settings-rate new)) (old-rate (settings-rate old))
+  (let* ((session *session*) (new (read-settings object))
+         (rate (settings-rate new))
          (size (render-buffer-size rate (/ (settings-fps new)))))
-    (unless (= rate old-rate) (retune-effects session old-rate rate))
     (unless (= size (session-frame-size session))
       (let ((left (make-array size :element-type 'single-float :initial-element 0.0))
             (right (make-array size :element-type 'single-float :initial-element 0.0)))

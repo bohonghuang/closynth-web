@@ -10,7 +10,7 @@ const bytes = rom.buffer.slice(rom.byteOffset, rom.byteOffset + rom.byteLength);
 const settings = { speedMilli: 1000, sampleRate: 32000, fps: 60, resampler: 'nearest' };
 const engine = () => loadSync(module).exports;
 
-test('real ROM, transport state, channel overrides and rate retuning', () => {
+test('real ROM, transport state, channel overrides and output rate changes', () => {
   const player = engine();
   const opened = player.openFile('pokeemerald.gba', bytes, settings);
   assert.equal(opened.songs[0], '0');
