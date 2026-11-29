@@ -51,8 +51,11 @@ jobs:
 
       - name: Install Quicklisp
         run: |
-          sudo apt-get update
-          sudo apt-get install -y sbcl
+          source="$RUNNER_TEMP/ubuntu.list"
+          echo 'deb https://archive.ubuntu.com/ubuntu noble main universe' > "$source"
+          apt_options=(-o "Dir::Etc::sourcelist=$source" -o Dir::Etc::sourceparts=- -o Acquire::Retries=2)
+          sudo apt-get "${apt_options[@]}" update
+          sudo apt-get "${apt_options[@]}" install -y sbcl
           curl -fsSL https://beta.quicklisp.org/quicklisp.lisp -o "$RUNNER_TEMP/quicklisp.lisp"
           sbcl --no-userinit --non-interactive --load "$RUNNER_TEMP/quicklisp.lisp" \
             --eval '(quicklisp-quickstart:install :path (concatenate (quote string) (sb-ext:posix-getenv "QUICKLISP_HOME") "/"))'
