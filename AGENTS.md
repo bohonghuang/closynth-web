@@ -29,4 +29,4 @@ For changes to synthesis or the bridge, run `npm run build` followed by `ROM=/ab
 
 ## Commits
 
-After verification, commit the task's changes in every repository you modified before replying. Include only changes made for the task; leave unrelated work untouched. Push only when explicitly requested.
+After verification, commit the task's changes in every repository you modified, then push each commit from its current branch before replying. Include only changes made for the task; leave unrelated work untouched. Do not switch branches or force-push. If a push fails, leave the commit on its current local branch and report the error.
