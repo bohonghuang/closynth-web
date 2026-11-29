@@ -60,7 +60,7 @@ jobs:
           "$RUNNER_TEMP/sbcl/usr/bin/sbcl" --no-userinit --non-interactive --load "$RUNNER_TEMP/quicklisp.lisp" \
             --eval '(quicklisp-quickstart:install :path (concatenate (quote string) (sb-ext:posix-getenv "QUICKLISP_HOME") "/"))'
           "$RUNNER_TEMP/sbcl/usr/bin/sbcl" --no-userinit --non-interactive --load "$QUICKLISP_HOME/setup.lisp" \
-            --eval '(ql:quickload (quote (:closynth-cli.base :closynth-cli.backends)) :silent t)'
+            --eval '(ql:quickload (quote (:alexandria :float-features :trivial-gray-streams :flexi-streams :closer-mop :fast-io :babel)) :silent t)'
 
       - name: Install the latest Clysm release
         env:
