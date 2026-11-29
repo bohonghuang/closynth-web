@@ -26,3 +26,7 @@ ROMs are opened locally through the file picker or drag-and-drop. Do not upload 
 Use the checked-in npm lockfile (`npm ci`). `npm run check` runs TypeScript checks. `npm run build` finds `clysm` on `PATH`, builds WASM, checks TypeScript, and bundles `dist/`. It requires Quicklisp with the sibling Closynth systems available to ASDF; `QUICKLISP_HOME` overrides `~/.quicklisp`. `npm run dev` builds the engine before starting Vite, and `npm run preview` serves the built output.
 
 For changes to synthesis or the bridge, run `npm run build` followed by `ROM=/absolute/path/to/pokeemerald.gba node --test tools/test/engine.test.mjs`. This test needs a local ROM that contains song `390`; do not replace it with a bundled asset. For changes to PCM refill, the Worklet, or visual timing, run `node --test tools/test/audio-clock.test.mjs` with a Node version that supports TypeScript type stripping. For UI changes, inspect and exercise the affected controls in a browser; check a narrow touch viewport when changing responsive layout or gestures.
+
+## Commits
+
+After verification, commit the task's changes in every repository you modified before replying. Include only changes made for the task; leave unrelated work untouched. Push only when explicitly requested.
