@@ -12,6 +12,7 @@ Open MIDI by selecting or dropping one `.mid`/`.midi` and one `.sf2` together.
 
 - `tools/build-wasm.mjs` builds the static WASM engine and copies the Clysm browser host into `public/engine/`. Do not edit or commit generated engine assets or `dist/`.
 - `lisp/bridge.lisp` owns player state, track positions and timers, synthesis settings, event labels, and PCM rendering. Changes to exported JS functions must match `src/protocol.ts`, their Worker callers, and the real-ROM test.
+- Channel snapshots enumerate the current player channels. Track views follow live track identity and index, so Nintendo allocation events update both panels without reopening the song.
 - `src/engine-worker.ts` owns the engine instance and transport. `src/audio-clock.ts` and `src/audio-worklet.js` exchange PCM directly; the main thread does not carry audio samples. Keep synthesis refill bounded and driven by the audio device clock.
 - `src/main.ts` owns browser sessions and audio epochs. Live snapshots follow the audio clock via `src/visual-clock.ts`. Reject stale messages after session or epoch changes, and do not send full event catalogs with every live snapshot.
 - `src/panels.ts` renders Channels and virtualized Track events; `src/playlist.ts` owns filtering and the mobile drawer. Keep native scrolling. Use `src/secondary-action.ts` for right-click, long-press, and keyboard equivalents.

@@ -4,11 +4,11 @@
 
 (defstruct settings rate fps speed resampler)
 (defstruct track-view
-  events (position -1) (timer 0) (duration 0) (event-serial 0)
+  track events (position -1) (timer 0) (duration 0) (event-serial 0)
   (preview -1) rows catalog (width 16))
 (defstruct session
   player constructor songs (selected 0) settings frame-size storage left right
-  channels frozen-tracks track-views channel-slots channel-fields
+  frozen-tracks track-views channel-class channel-slots channel-fields
   (column-chars 16) (disabled (make-hash-table)))
 
 (defvar *session* nil)
@@ -95,14 +95,32 @@
                    (prefix (string-upcase (subseq name (+ prefix 6))))
                    (t (string-upcase name)))))))
 
+(defun visible-channels (player)
+  (loop for channel across (player-channels player) for index from 0
+        when (and channel (closynth::channel-valid-p channel)) collect index))
+
 (defun map-tracks (function session)
-  (loop for track across (player-tracks (session-player session))
-        for view across (session-track-views session)
-        for index from 0
-        when track do (funcall function track view index)))
+  (loop for view across (session-track-views session) for index from 0
+        when view do (funcall function (track-view-track view) view index)))
+
+(defun refresh-track-views (session)
+  (let* ((tracks (player-tracks (session-player session)))
+         (views (session-track-views session))
+         (changed (/= (length tracks) (length views))))
+    (when changed
+      (setf views (replace (make-array (length tracks) :initial-element nil) views)
+            (session-track-views session) views))
+    (loop for track across tracks for view across views for index from 0
+          unless (eq track (and view (track-view-track view))) do
+            (setf (aref views index) (when track (make-track-view :track track))
+                  changed t))
+    (when changed
+      (setf (session-frozen-tracks session)
+            (loop for view across views for index from 0 when view collect index)))
+    changed))
 
 (defun refresh-tracks (session)
-  (let ((structure-changed nil))
+  (let ((structure-changed (refresh-track-views session)))
     (map-tracks
      (lambda (track view index)
        (declare (ignore index))
@@ -131,27 +149,25 @@
      session)
     (when structure-changed
       (setf (session-column-chars session)
-            (reduce #'max (session-track-views session) :key #'track-view-width :initial-value 16)))))
+            (loop for view across (session-track-views session) when view
+                    maximize (track-view-width view) into width
+                  finally (return (max 16 width)))))))
 
 (defun install-player (session player selected)
   (let* ((storage (map 'vector (lambda (ear) (audio-source-coerce ear 'f32-pcm-source))
                        (player-source player)))
          (left (pcm-source-sample-data (aref storage 0)))
-         (right (pcm-source-sample-data (aref storage 1)))
-         (channels (loop for channel across (player-channels player) for i from 0
-                         when (and channel (closynth::channel-valid-p channel)) collect i))
-         (tracks (player-tracks player))
-         (slots (when channels (channel-slots (aref (player-channels player) (first channels))))))
+         (right (pcm-source-sample-data (aref storage 1))))
     (setf (session-player session) player
           (session-selected session) selected
           (session-storage session) storage
           (session-left session) left (session-right session) right
           (session-frame-size session) (length left)
-          (session-channels session) channels
-          (session-frozen-tracks session) (loop for track across tracks for i from 0 when track collect i)
-          (session-track-views session) (map 'vector (lambda (track) (declare (ignore track)) (make-track-view)) tracks)
-          (session-channel-slots session) slots
-          (session-channel-fields session) (map 'vector (lambda (slot) (string-downcase (symbol-name slot))) slots)
+          (session-frozen-tracks session) nil
+          (session-track-views session) #()
+          (session-channel-class session) nil
+          (session-channel-slots session) nil
+          (session-channel-fields session) #()
           (session-column-chars session) 16)
     (clrhash (session-disabled session))
     (refresh-tracks session)))
@@ -220,7 +236,7 @@
   nil)
 
 (defun set-channel (action index)
-  (let ((disabled (session-disabled *session*)) (indices (session-channels *session*)))
+  (let ((disabled (session-disabled *session*)) (indices (visible-channels (session-player *session*))))
     (flet ((toggle (i) (if (gethash i disabled) (remhash i disabled) (setf (gethash i disabled) t))))
       (cond ((string= action "invert") (map nil #'toggle indices))
             ((not (member index indices)) (error "Invalid channel ~A" index))
@@ -288,12 +304,26 @@
                                  ((plusp duration) (max 0 (min 1 (/ timer duration))))
                                  ((plusp timer) 1) (t 0)))))
 
+(defun refresh-channel-fields (session channel)
+  (let ((class (and channel (class-of channel))))
+    (unless (eq class (session-channel-class session))
+      (let ((slots (channel-slots channel)))
+        (setf (session-channel-class session) class
+              (session-channel-slots session) slots
+              (session-channel-fields session)
+              (map 'vector (lambda (slot) (string-downcase (symbol-name slot))) slots))))))
+
 (defun snapshot (preview)
   (let* ((session *session*) (player (session-player session)) (voices 0)
+         (indices (visible-channels player))
+         (channel-vector (player-channels player))
+         (slots (progn
+                  (refresh-channel-fields session (when indices (aref channel-vector (first indices))))
+                  (session-channel-slots session)))
          (channels
            (map 'vector
                 (lambda (index)
-                  (let* ((channel (aref (player-channels player) index))
+                  (let* ((channel (aref channel-vector index))
                          (keys (vector 0 0 0 0)) (count 0))
                     (loop for voice across (channel-voices channel)
                           when (and voice (not (voice-dead-p voice))) do
@@ -310,8 +340,8 @@
                                                           (cond ((realp value) value)
                                                                 ((and value (symbolp value)) (string-downcase (symbol-name value)))
                                                                 (t :null))))
-                                             (session-channel-slots session)))))
-                (session-channels session)))
+                                             slots))))
+                indices))
          (tracks nil))
     (map-tracks (lambda (track view index) (declare (ignore track)) (push (track-state view index preview) tracks)) session)
     (js:object "bpm" (player-bpm player) "liveVoices" voices "columnChars" (session-column-chars session)

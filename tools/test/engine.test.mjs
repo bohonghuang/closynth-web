@@ -22,6 +22,7 @@ for (const [env, name, song] of [
     assert.ok(index >= 0);
     assert.equal(opened.frameSize, 533);
     player.selectSong(index);
+    const initial = player.snapshot(-1);
     const pcm = new Float32Array(2 * opened.frameSize);
     let peak = 0;
     let elapsed = 0;
@@ -34,6 +35,19 @@ for (const [env, name, song] of [
         assert.ok(Number.isFinite(sample));
         peak = Math.max(peak, Math.abs(sample));
       }
+    }
+    if (env === 'SDAT') {
+      const live = player.snapshot(-1);
+      const addedChannel = live.channels.find(row => !initial.channels.some(old => old.index === row.index));
+      const addedTrack = live.tracks.find(row => !initial.tracks.some(old => old.index === row.index));
+      assert.ok(addedTrack?.rows.length, 'allocated track must have an event catalog');
+      assert.ok(addedChannel, 'allocated channel must appear in the snapshot');
+      player.setChannel('mute', addedChannel.index);
+      assert.equal(player.snapshot(-1).channels.find(row => row.index === addedChannel.index).enabled, false);
+      player.resetSong();
+      const reset = player.snapshot(-1);
+      assert.deepEqual(reset.channels.map(row => row.index), initial.channels.map(row => row.index));
+      assert.deepEqual(reset.tracks.map(row => row.index), initial.tracks.map(row => row.index));
     }
     assert.ok(peak > 0, 'expected audible PCM');
     const budget = blocks * opened.frameSize / settings.sampleRate * 1000;
