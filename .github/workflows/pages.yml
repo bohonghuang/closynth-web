@@ -51,13 +51,13 @@ jobs:
 
       - name: Install Quicklisp
         run: |
-          source="$RUNNER_TEMP/ubuntu.list"
-          echo 'deb https://archive.ubuntu.com/ubuntu noble main universe' > "$source"
-          apt_options=(-o "Dir::Etc::sourcelist=$source" -o Dir::Etc::sourceparts=- -o Acquire::Retries=2)
-          sudo apt-get "${apt_options[@]}" update
-          sudo apt-get "${apt_options[@]}" install -y sbcl
+          curl -fsSL --retry 2 --max-time 90 \
+            https://deb.debian.org/debian/pool/main/s/sbcl/sbcl_2.2.9-1_amd64.deb \
+            -o "$RUNNER_TEMP/sbcl.deb"
+          dpkg-deb -x "$RUNNER_TEMP/sbcl.deb" "$RUNNER_TEMP/sbcl"
+          export SBCL_HOME="$RUNNER_TEMP/sbcl/usr/lib/sbcl"
           curl -fsSL https://beta.quicklisp.org/quicklisp.lisp -o "$RUNNER_TEMP/quicklisp.lisp"
-          sbcl --no-userinit --non-interactive --load "$RUNNER_TEMP/quicklisp.lisp" \
+          "$RUNNER_TEMP/sbcl/usr/bin/sbcl" --no-userinit --non-interactive --load "$RUNNER_TEMP/quicklisp.lisp" \
             --eval '(quicklisp-quickstart:install :path (concatenate (quote string) (sb-ext:posix-getenv "QUICKLISP_HOME") "/"))'
 
       - name: Install the latest Clysm release
