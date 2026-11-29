@@ -2,7 +2,7 @@
 
 ## Scope
 
-Closynth Web is a static browser player for the Closynth AGB backend. Keep the Web build AGB-only. It shares backend detection and resampler selection with `../closynth/cli.lisp`; native command handling and non-AGB dependencies do not belong in `closynth-web.asd`.
+Closynth Web is a static browser player for the Closynth AGB backend. It uses `closynth-cli.base` for shared frontend policies, without loading Clingon. Keep `closynth.agb` as the only backend dependency.
 
 ROMs are opened locally through the file picker or drag-and-drop. Do not upload them, commit them, or include them in `public/` or `dist/`. Deployments must work at a URL prefix as well as at the origin root; keep asset URLs relative to the Vite base.
 
@@ -23,6 +23,6 @@ ROMs are opened locally through the file picker or drag-and-drop. Do not upload 
 
 ## Build and verification
 
-Use the checked-in npm lockfile (`npm ci`). `npm run check` runs TypeScript checks. `npm run build` builds WASM, checks TypeScript, and bundles `dist/`; it needs a working Clysm checkout and Quicklisp with the sibling Closynth systems available to ASDF. `CLYSM_ROOT` and `QUICKLISP_HOME` override the defaults in `tools/build-wasm.mjs`. `npm run dev` builds the engine before starting Vite, and `npm run preview` serves the built output.
+Use the checked-in npm lockfile (`npm ci`). `npm run check` runs TypeScript checks. `npm run build` finds `clysm` on `PATH`, builds WASM, checks TypeScript, and bundles `dist/`. It requires Quicklisp with the sibling Closynth systems available to ASDF; `QUICKLISP_HOME` overrides `~/.quicklisp`. `npm run dev` builds the engine before starting Vite, and `npm run preview` serves the built output.
 
 For changes to synthesis or the bridge, run `npm run build` followed by `ROM=/absolute/path/to/pokeemerald.gba node --test tools/test/engine.test.mjs`. This test needs a local ROM that contains song `390`; do not replace it with a bundled asset. For changes to PCM refill, the Worklet, or visual timing, run `node --test tools/test/audio-clock.test.mjs` with a Node version that supports TypeScript type stripping. For UI changes, inspect and exercise the affected controls in a browser; check a narrow touch viewport when changing responsive layout or gestures.

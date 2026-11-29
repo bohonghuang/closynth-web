@@ -16,7 +16,7 @@
 (defun read-settings (object)
   (let* ((name (js:get object "resampler"))
          (class (unless (string-equal name "auto")
-                  (or (closynth.cli::find-resampler-class name)
+                  (or (closynth-cli:find-resampler-class name)
                       (error "Unknown resampler ~A" name)))))
     (make-settings :rate (js:get object "sampleRate") :fps (js:get object "fps")
                    :speed (js:get object "speedMilli") :resampler class)))
@@ -24,7 +24,7 @@
 (defmacro with-build-settings ((settings) &body body)
   `(let ((*sample-rate* (settings-rate ,settings))
          (*render-interval* (/ (settings-fps ,settings)))
-         (closynth.cli::*resampler-override* (settings-resampler ,settings)))
+         (closynth-cli:*resampler-override* (settings-resampler ,settings)))
      ,@body))
 
 (defmacro with-live-settings ((session &optional synth) &body body)
@@ -32,10 +32,10 @@
           (*sample-rate* (settings-rate settings))
           (*render-interval* (/ (session-frame-size ,session) *sample-rate*))
           (*tick-interval* (* *render-interval* (/ (settings-speed settings) 1000)))
-          (closynth.cli::*player* (session-player ,session))
-          (closynth.cli::*resampler-override* (settings-resampler settings))
-          (closynth.cli::*disabled-channels* (session-disabled ,session))
-          (closynth.cli::*disabled-tracks* (when ,synth (session-frozen-tracks ,session))))
+          (closynth-cli:*player* (session-player ,session))
+          (closynth-cli:*resampler-override* (settings-resampler settings))
+          (closynth-cli:*disabled-channels* (session-disabled ,session))
+          (closynth-cli:*disabled-tracks* (when ,synth (session-frozen-tracks ,session))))
      ,@body))
 
 (defun song-label (song)
@@ -46,7 +46,7 @@
     (t (princ-to-string song))))
 
 (defun slot-names (object)
-  (mapcar #'clysm-mop:slot-definition-name (clysm-mop:class-slots (class-of object))))
+  (mapcar #'c2mop:slot-definition-name (c2mop:class-slots (class-of object))))
 
 (defun read-slot (object slot)
   (when (and (slot-exists-p object slot) (slot-boundp object slot))
@@ -54,9 +54,9 @@
 
 (defun channel-slots (channel)
   (when channel
-    (loop for slot in (clysm-mop:class-slots (class-of channel))
-          for name = (clysm-mop:slot-definition-name slot)
-          for type = (clysm-mop:slot-definition-type slot)
+    (loop for slot in (c2mop:class-slots (class-of channel))
+          for name = (c2mop:slot-definition-name slot)
+          for type = (c2mop:slot-definition-type slot)
           when (and (not (string= name "VOICES"))
                     (or (subtypep type 'real) (subtypep type 'symbol)
                         (readable-field-p (read-slot channel name))))
@@ -157,7 +157,7 @@
     (refresh-tracks session)))
 
 (defun open-file (name bytes settings)
-  (let* ((type (or (closynth.cli::detect-backend name) (error "Unrecognized file format")))
+  (let* ((type (or (closynth-cli:detect-backend name) (error "Unrecognized file format")))
          (settings (read-settings settings))
          (session (make-session :settings settings)))
     (with-build-settings (settings)
@@ -167,7 +167,7 @@
         (install-player session player 0)
         (setf *session* session)
         (js:object "songs" (if songs (map 'vector #'song-label songs) (vector name))
-                   "resamplers" (coerce (cons "auto" (closynth.cli::cli-resampler-classes)) 'vector)
+                   "resamplers" (coerce (cons "auto" (closynth-cli:cli-resampler-classes)) 'vector)
                    "frameSize" (session-frame-size session))))))
 
 (defun select-song (index)
