@@ -30,6 +30,8 @@ button:not(:disabled):hover { border-color: var(--accent); }
 button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: 1.25rem; letter-spacing: -.025em; }
+h1 a { color: inherit; text-decoration: none; }
+h1 a:hover { text-decoration: underline; }
 h2 { font-size: 1rem; color: var(--accent); }
 .topbar { padding: .75rem; border-bottom: 1px solid var(--edge); background: var(--layer); }
 .topline, .settings, .transport {
