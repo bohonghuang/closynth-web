@@ -7,6 +7,7 @@ Closynth Web loads the supported synthesis backends through `closynth-cli.backen
 ROMs are opened locally through the file picker or drag-and-drop. Do not upload them, commit them, or include them in `public/` or `dist/`. Deployments must work at a URL prefix as well as at the origin root; keep asset URLs relative to the Vite base.
 
 Open MIDI by selecting or dropping one `.mid`/`.midi` and one `.sf2` together.
+Open Impulse Tracker modules by selecting or dropping one `.it` file.
 
 ## Architecture
 
@@ -33,7 +34,7 @@ Set `SDAT` and `BCSAR` to local Nintendo archives to additionally exercise Nitro
 
 ## GitHub Pages
 
-`.github/workflows/pages.yml` builds on pushes to `main` and can also be run manually from `main`. It installs Quicklisp and the latest Clysm GitHub release, cloning dependencies from their default branches. Set the repository Actions secret `CLOSYNTH_DEPS_TOKEN` to a fine-grained token with read-only Contents access to `closynth`, `closynth-cli`, `closynth.nintendo`, `closynth.agb`, `closynth.nitro`, `closynth.citrus`, `closynth.midi`, `closynth.mod`, `cl-nitro`, `cl-sappy`, `cl-xm`, and `cl-s3m`.
+`.github/workflows/pages.yml` builds on pushes to `main` and can also be run manually from `main`. It installs Quicklisp and the latest Clysm GitHub release, cloning dependencies from their default branches. Set the repository Actions secret `CLOSYNTH_DEPS_TOKEN` to a fine-grained token with read-only Contents access to `closynth`, `closynth-cli`, `closynth.nintendo`, `closynth.agb`, `closynth.nitro`, `closynth.citrus`, `closynth.midi`, `closynth.mod`, `cl-nitro`, `cl-sappy`, `cl-xm`, `cl-s3m`, and `cl-it`.
 
 Set Pages source to **GitHub Actions** and allow `main` in the `github-pages` environment. The workflow publishes only `dist/`, force-replaces `gh-pages` with a single commit, and deploys the same artifact through Pages. A push made with `GITHUB_TOKEN` does not itself trigger a Pages build.
 
