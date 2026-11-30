@@ -141,6 +141,21 @@ h2 { font-size: 1rem; color: var(--accent); }
 .event.current { position: relative; isolation: isolate; background: #cfd8dc; color: #151220; border-radius: .2rem; font-weight: 600; }
 .event-fill { position: absolute; inset: 0; z-index: -1; background: #50dd8a; transform-origin: left center; transform: scaleX(0); }
 
+@media not all and (min-width: 768px) and (min-height: 560px) {
+  .topline {
+    display: grid;
+    /* The empty second column mirrors Play to keep the logo centered. */
+    grid-template-columns: minmax(44px, 1fr) minmax(0, 44px) auto 44px minmax(44px, 1fr);
+    column-gap: .45rem;
+  }
+  .topline h1 { grid-column: 3; }
+  .topline > #tempo { display: none; }
+  .settings { grid-column: 1 / -1; }
+  #settings-toggle { justify-self: end; }
+  .icon-button { inline-size: 44px; padding: 0; }
+  .icon-button svg { display: block; margin-inline: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+}
+
 @media (min-width: 768px) and (min-height: 560px) {
   body {
     inline-size: 100vw;

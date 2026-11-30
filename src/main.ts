@@ -33,6 +33,7 @@ const phase = element('phase');
 const play = element<HTMLButtonElement>('play');
 const settingsToggle = element<HTMLButtonElement>('settings-toggle');
 const settings = element<HTMLFieldSetElement>('settings');
+const tempo = element('tempo');
 
 let worker: Worker | undefined;
 let sessionId = 0;
@@ -316,7 +317,13 @@ settings.addEventListener('keydown', event => {
     settingsToggle.focus();
   }
 });
-desktop.addEventListener('change', () => showSettings(false));
+function layoutSettings() {
+  showSettings(false);
+  if (desktop.matches) settingsToggle.before(tempo);
+  else settings.prepend(tempo);
+}
+desktop.addEventListener('change', layoutSettings);
+layoutSettings();
 
 function openFiles(files: File[], reportError = showError) {
   if (!files.length) return;
