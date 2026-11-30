@@ -21,6 +21,13 @@ function compileEngine() {
 }
 
 const fileInput = element<HTMLInputElement>('file');
+const fileDialog = element<HTMLDialogElement>('file-dialog');
+const fileUrl = element<HTMLInputElement>('file-url');
+const soundFontUrl = element<HTMLInputElement>('soundfont-url');
+const urlForm = element<HTMLFormElement>('file-url-form');
+const urlOpen = element<HTMLButtonElement>('file-url-open');
+const urlError = element('file-url-error');
+let download: AbortController | undefined;
 const filename = element<HTMLButtonElement>('filename');
 const alert = element('error');
 const phase = element('phase');
@@ -312,20 +319,86 @@ settings.addEventListener('keydown', event => {
 });
 desktop.addEventListener('change', () => showSettings(false));
 
-function openFiles(files: File[]) {
+function openFiles(files: File[], reportError = showError) {
   if (!files.length) return;
   const midi = files.find(file => /\.midi?$/i.test(file.name));
   const soundFont = files.find(file => /\.sf2$/i.test(file.name));
   if (files.length === 2 && midi && soundFont) {
     void openFile(midi, soundFont);
+    return true;
   } else if (files.length === 1 && !midi && !soundFont) {
     void openFile(files[0]);
+    return true;
   } else {
-    showError('Open one music file, or select a MIDI file and a SoundFont together');
+    reportError('Open one music file, or select a MIDI file and a SoundFont together');
   }
 }
 
-filename.addEventListener('click', () => fileInput.click());
+function showUrlError(message: string) {
+  urlError.textContent = message;
+  urlError.hidden = !message;
+}
+
+function setDownload(job?: AbortController) {
+  download = job;
+  fileUrl.disabled = soundFontUrl.disabled = urlOpen.disabled = !!job;
+  urlOpen.textContent = job ? 'Downloading…' : 'Open URL';
+}
+
+function closeFileDialog() {
+  download?.abort();
+  setDownload();
+  fileDialog.close();
+}
+
+function showFileDialog() {
+  showUrlError('');
+  fileDialog.showModal();
+}
+
+async function downloadFile(address: string, signal: AbortSignal) {
+  const url = new URL(address);
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('Use an HTTP or HTTPS URL');
+  let response: Response;
+  try {
+    response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal });
+  } catch {
+    throw new Error('Cannot download the file. Check the URL and that the server allows cross-origin requests (CORS).');
+  }
+  if (!response.ok) throw new Error(`Download failed: HTTP ${response.status}`);
+  const override = decodeURIComponent(url.hash.slice(1));
+  const path = new URL(response.url).pathname;
+  const disposition = response.headers.get('Content-Disposition');
+  const attachment = disposition?.match(/(?:^|;)\s*filename=(?:"([^"]+)"|([^;]+))/i);
+  const name = (/^[^/\\]+\.[a-z0-9]+$/i.test(override) ? override : '')
+    || (attachment?.[1] ?? attachment?.[2])?.trim()
+    || decodeURIComponent(path.slice(path.lastIndexOf('/') + 1));
+  if (!/\.[a-z0-9]+$/i.test(name)) throw new Error('Add a filename with its extension to the URL, e.g. #music.xm');
+  return new File([await response.blob()], name);
+}
+
+element('file-toggle').addEventListener('click', showFileDialog);
+filename.addEventListener('click', showFileDialog);
+element('file-local').addEventListener('click', () => { closeFileDialog(); fileInput.click(); });
+element('file-cancel').addEventListener('click', closeFileDialog);
+fileDialog.addEventListener('cancel', event => { event.preventDefault(); closeFileDialog(); });
+urlForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (download) return;
+  showUrlError('');
+  const job = new AbortController();
+  setDownload(job);
+  try {
+    const addresses = [fileUrl.value.trim(), soundFontUrl.value.trim()].filter(Boolean);
+    const files = await Promise.all(addresses.map(address => downloadFile(address, job.signal)));
+    if (download === job && openFiles(files, showUrlError)) closeFileDialog();
+  } catch (error) {
+    if (download === job) showUrlError(reason(error));
+  } finally {
+    job.abort();
+    if (download === job) setDownload();
+  }
+});
 fileInput.addEventListener('change', () => {
   const files = Array.from(fileInput.files ?? []);
   fileInput.value = '';
@@ -343,7 +416,7 @@ window.addEventListener('drop', event => {
     showError('Open music files, not directories');
     return;
   }
-  openFiles(Array.from(data.files));
+  if (openFiles(Array.from(data.files)) && fileDialog.open) closeFileDialog();
 });
 
 function draw() {

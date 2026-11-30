@@ -9,6 +9,8 @@ ROMs are opened locally through the file picker or drag-and-drop. Do not upload 
 Open MIDI by selecting or dropping one `.mid`/`.midi` and one `.sf2` together.
 Open Impulse Tracker modules by selecting or dropping one `.it` file.
 
+Use **File** to choose local files or open an HTTP(S) URL. Remote files are fetched by the browser and require CORS permission from the source. For remote MIDI, enter both the music and SoundFont URLs.
+
 ## Architecture
 
 - `tools/build-wasm.mjs` builds the static WASM engine and copies the Clysm browser host into `public/engine/`. Do not edit or commit generated engine assets or `dist/`.
