@@ -23,7 +23,6 @@ function compileEngine() {
 const fileInput = element<HTMLInputElement>('file');
 const fileDialog = element<HTMLDialogElement>('file-dialog');
 const fileUrl = element<HTMLInputElement>('file-url');
-const soundFontUrl = element<HTMLInputElement>('soundfont-url');
 const urlForm = element<HTMLFormElement>('file-url-form');
 const urlOpen = element<HTMLButtonElement>('file-url-open');
 const urlError = element('file-url-error');
@@ -341,7 +340,7 @@ function showUrlError(message: string) {
 
 function setDownload(job?: AbortController) {
   download = job;
-  fileUrl.disabled = soundFontUrl.disabled = urlOpen.disabled = !!job;
+  fileUrl.disabled = urlOpen.disabled = !!job;
   urlOpen.textContent = job ? 'Downloading…' : 'Open URL';
 }
 
@@ -377,9 +376,9 @@ async function downloadFile(address: string, signal: AbortSignal) {
   return new File([await response.blob()], name);
 }
 
-element('file-toggle').addEventListener('click', showFileDialog);
-filename.addEventListener('click', showFileDialog);
-element('file-local').addEventListener('click', () => { closeFileDialog(); fileInput.click(); });
+const fileSources = element('file-sources');
+element('file-local').addEventListener('click', () => { fileSources.hidePopover(); fileInput.click(); });
+element('file-remote').addEventListener('click', () => { fileSources.hidePopover(); showFileDialog(); });
 element('file-cancel').addEventListener('click', closeFileDialog);
 fileDialog.addEventListener('cancel', event => { event.preventDefault(); closeFileDialog(); });
 urlForm.addEventListener('submit', async event => {
@@ -389,8 +388,7 @@ urlForm.addEventListener('submit', async event => {
   const job = new AbortController();
   setDownload(job);
   try {
-    const addresses = [fileUrl.value.trim(), soundFontUrl.value.trim()].filter(Boolean);
-    const files = await Promise.all(addresses.map(address => downloadFile(address, job.signal)));
+    const files = [await downloadFile(fileUrl.value.trim(), job.signal)];
     if (download === job && openFiles(files, showUrlError)) closeFileDialog();
   } catch (error) {
     if (download === job) showUrlError(reason(error));

@@ -9,7 +9,7 @@ ROMs are opened locally through the file picker or drag-and-drop. Do not upload 
 Open MIDI by selecting or dropping one `.mid`/`.midi` and one `.sf2` together.
 Open Impulse Tracker modules by selecting or dropping one `.it` file.
 
-Use **File** to choose local files or open an HTTP(S) URL. Remote files are fetched by the browser and require CORS permission from the source. For remote MIDI, enter both the music and SoundFont URLs.
+Use the filename button beside **Playlist** to choose local files or open an HTTP(S) URL. Remote files are fetched by the browser and require CORS permission from the source. Open MIDI and SoundFont pairs locally.
 
 ## Architecture
 

@@ -17,7 +17,6 @@
           <output id="phase" class="sr-only" aria-live="polite">STOP</output>
         </div>
         <input id="file" type="file" aria-label="Open music file (select MIDI and SoundFont together)" multiple hidden>
-        <button id="file-toggle" type="button" aria-haspopup="dialog">File</button>
         <button id="playlist-toggle" type="button" aria-controls="playlist" aria-expanded="false">Playlist</button>
         <div class="numeric"><label for="bpm">BPM</label><output id="bpm" class="numeric-field">–</output></div>
         <button id="settings-toggle" type="button" aria-controls="settings" aria-expanded="false">Settings</button>
@@ -60,7 +59,7 @@
     <main class="workspace">
       <div id="playlist-backdrop" class="playlist-backdrop" hidden></div>
       <section id="playlist" class="panel playlist" aria-labelledby="playlist-title">
-        <div class="panel-heading"><h2 id="playlist-title">Playlist</h2><button id="filename" class="truncate" type="button" title="Open file" aria-haspopup="dialog">No file...</button><button id="playlist-close" type="button" aria-label="Close playlist">Close</button></div>
+        <div class="panel-heading"><h2 id="playlist-title">Playlist</h2><button id="filename" class="truncate" type="button" title="Open file" popovertarget="file-sources">No file...</button><button id="playlist-close" type="button" aria-label="Close playlist">Close</button></div>
         <div class="search">
           <input id="search" type="search" aria-label="Search songs" placeholder="Search songs" autocomplete="off" disabled>
         </div>
@@ -86,19 +85,20 @@
         </div>
       </section>
     </main>
+    <div id="file-sources" popover>
+      <button id="file-local" type="button">From local files…</button>
+      <button id="file-remote" type="button">From URL…</button>
+    </div>
     <dialog id="file-dialog" aria-labelledby="file-heading">
       <form id="file-url-form">
-        <h2 id="file-heading">Open file</h2>
-        <button id="file-local" type="button" autofocus>Choose local files…</button>
+        <h2 id="file-heading">Open from URL</h2>
         <label for="file-url">Music URL</label>
-        <input id="file-url" type="url" list="file-url-examples" placeholder="https://example.org/music.xm" aria-describedby="file-url-help" autocomplete="off" required>
+        <input id="file-url" type="url" list="file-url-examples" placeholder="https://example.org/music.xm" aria-describedby="file-url-help" autocomplete="off" autofocus required>
         <datalist id="file-url-examples">
           <option value="https://api.modarchive.org/downloads.php?moduleid=66187#funky_stars.xm" label="funky_stars.xm — Mod Archive"></option>
           <option value="https://api.modarchive.org/downloads.php?moduleid=191789#aryx.s3m" label="aryx.s3m — Mod Archive"></option>
           <option value="https://api.modarchive.org/downloads.php?moduleid=32782#ace-love.it" label="ace-love.it — Mod Archive"></option>
         </datalist>
-        <label for="soundfont-url">SoundFont URL (MIDI only)</label>
-        <input id="soundfont-url" type="url" placeholder="https://example.org/bank.sf2" autocomplete="off">
         <p id="file-url-help">Downloads go directly to your browser. The server must allow browser access (CORS). If a URL has no filename, append one as a fragment, e.g. <code>#music.xm</code>.</p>
         <p id="file-url-error" role="alert" hidden></p>
         <div class="file-actions">

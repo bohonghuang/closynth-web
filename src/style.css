@@ -49,6 +49,18 @@ h2 { font-size: 1rem; color: var(--accent); }
 #play[data-mode="PLAY"] { color: var(--danger); }
 #play[data-mode="SYNTH"] { color: #ffd766; }
 #filename { flex: 0 1 auto; }
+#file-sources {
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  margin: .25rem 0;
+  padding: .35rem;
+  color: inherit;
+  background: var(--layer);
+  border: 1px solid var(--edge);
+  border-radius: .5rem;
+}
+#file-sources:popover-open { display: grid; gap: .25rem; }
+#file-sources button { text-align: start; }
 #file-dialog {
   inline-size: min(30rem, calc(100% - 2rem));
   padding: 1rem;
@@ -59,7 +71,6 @@ h2 { font-size: 1rem; color: var(--accent); }
 }
 #file-dialog::backdrop { background: #080610b8; }
 #file-url-form { display: grid; gap: .5rem; }
-#file-local { justify-self: start; margin-block-end: .35rem; }
 #file-url-help, #file-url-error { font-size: .85rem; overflow-wrap: anywhere; }
 #file-url-help { color: var(--dim); }
 #file-url-error { color: var(--danger); }
