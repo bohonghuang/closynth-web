@@ -31,6 +31,10 @@ const filename = element<HTMLButtonElement>('filename');
 const alert = element('error');
 const phase = element('phase');
 const play = element<HTMLButtonElement>('play');
+const eventErrorBadge = element<HTMLButtonElement>('event-error-badge');
+const eventErrors = element('event-errors');
+const eventErrorList = element('event-error-list');
+let eventErrorView: number | undefined;
 const settingsToggle = element<HTMLButtonElement>('settings-toggle');
 const settings = element<HTMLFieldSetElement>('settings');
 const tempo = element('tempo');
@@ -102,6 +106,23 @@ function updateControls() {
 function send(message: Command, id = ++requestId, transfer: Transferable[] = []) {
   worker?.postMessage({ ...message, sessionId, requestId: id } satisfies Request, transfer);
 }
+
+function showEventErrorCount(count: number) {
+  eventErrorBadge.hidden = count === 0;
+  eventErrorBadge.textContent = String(count);
+  eventErrorBadge.setAttribute('aria-label', `Ignored playback errors: ${count}`);
+}
+
+eventErrors.addEventListener('beforetoggle', event => {
+  if ((event as ToggleEvent).newState === 'open') {
+    eventErrorView = ++requestId;
+    send({ type: 'watchEventErrors' }, eventErrorView);
+  } else {
+    eventErrorView = undefined;
+    eventErrorList.replaceChildren();
+    send({ type: 'clearEventErrors' });
+  }
+});
 
 function structural(message: Command) {
   if (!loaded || pending) return;
@@ -203,6 +224,19 @@ function restoreCatalogs(snapshot: Snapshot) {
 
 function workerMessage(message: WorkerMessage) {
   if (message.sessionId !== sessionId) return;
+  if (message.type === 'eventErrors') {
+    showEventErrorCount(message.count);
+    const list = message.list;
+    if (list && list.view === eventErrorView) {
+      if (list.reset) eventErrorList.replaceChildren();
+      for (const text of list.messages) {
+        const item = document.createElement('li');
+        item.textContent = text;
+        eventErrorList.append(item);
+      }
+    }
+    return;
+  }
   if ((message.type === 'snapshot' || message.type === 'state') && message.snapshot) restoreCatalogs(message.snapshot);
   if (message.type === 'health') {
     if (message.epoch !== activeEpoch) return;
@@ -262,6 +296,8 @@ function workerFailed(event: ErrorEvent) {
   panels.releasePianos();
   worker?.terminate();
   worker = undefined;
+  eventErrors.hidePopover();
+  showEventErrorCount(0);
   state = { ...state, phase: 'STOP', ended: false, draining: false };
   showError(`${message}. Reopen the file to continue.`);
   updateControls();
@@ -273,6 +309,8 @@ async function openFile(file: File, soundFont?: File) {
   detachAudio();
   worker?.terminate();
   worker = undefined;
+  eventErrors.hidePopover();
+  showEventErrorCount(0);
   loaded = false;
   catalogs.clear();
   name = file.name;

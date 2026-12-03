@@ -14,6 +14,8 @@ let audioEpoch: AudioEpoch | undefined;
 let visualGrid: VisualGrid | undefined;
 let awaitingAudio = false;
 let lastEpoch = 0;
+let reportedEventErrors = 0;
+let eventErrorView: number | undefined;
 const pianoNotes: PendingPianoNotes = new Map();
 const heldKeys = new Map<number, number>();
 
@@ -25,6 +27,17 @@ function releasePiano() {
 
 function post(message: WorkerMessage) { scope.postMessage(message); }
 function live() { return state.phase === 'PLAY' || state.phase === 'SYNTH'; }
+
+function publishEventErrors(reset = false) {
+  const count = engine.eventErrorCount();
+  if (!reset && count === reportedEventErrors) return;
+  const view = eventErrorView;
+  const list = view === undefined ? undefined : {
+    view, reset, messages: engine.eventErrorMessages(reset ? 0 : reportedEventErrors),
+  };
+  post({ type: 'eventErrors', sessionId, count, list });
+  reportedEventErrors = count;
+}
 
 function detach() {
   audioEpoch?.close();
@@ -90,11 +103,13 @@ function attach(request: Extract<Request, { type: 'attachAudio' }>) {
     },
     slice: (start, end, expired) => {
       if (grid.coversTick(end) && !expired) {
+        publishEventErrors();
         post({ type: 'snapshot', sessionId, epoch, frame: start, snapshot: captureSnapshot() });
       }
     },
     health: (sourceFrame, underrunFrames, peak) => post({ type: 'health', sessionId, epoch, sourceFrame, underrunFrames, peak }),
     ending: () => {
+      publishEventErrors();
       state.draining = true;
       publish(null, 'keep', false, undefined, epoch);
     },
@@ -109,6 +124,7 @@ function attach(request: Extract<Request, { type: 'attachAudio' }>) {
       detach();
       releasePiano();
       state.phase = 'PAUSE';
+      publishEventErrors();
     },
   });
 }
@@ -132,6 +148,7 @@ function control(request: Exclude<Request, { type: 'open' }>) {
       releasePiano();
       detach();
       state.phase = 'PAUSE';
+      publishEventErrors();
       audio = 'detach';
       capture = true;
       break;
@@ -153,6 +170,7 @@ function control(request: Exclude<Request, { type: 'open' }>) {
       state.selected = request.index;
       state.phase = wasPlaying ? 'PLAY' : 'STOP';
       state.ended = false;
+      publishEventErrors(true);
       audio = wasPlaying ? 'replace' : 'detach';
       capture = true;
       break;
@@ -177,13 +195,24 @@ function control(request: Exclude<Request, { type: 'open' }>) {
     case 'pianoNote':
       if (live() && !state.draining) stagePianoNote(pianoNotes, request.channel, request.note);
       return;
+    case 'watchEventErrors':
+      eventErrorView = id;
+      publishEventErrors(true);
+      return;
+    case 'clearEventErrors':
+      eventErrorView = undefined;
+      engine.clearEventErrors();
+      publishEventErrors();
+      return;
     case 'jumpTrack':
       engine.jumpTrack(request.index, request.position, request.emit);
       capture = !live();
+      publishEventErrors();
       break;
     case 'stepTrack':
       engine.stepTrack(request.index, request.delta, request.emit);
       capture = !live();
+      publishEventErrors();
       break;
     case 'attachAudio':
       attach(request);

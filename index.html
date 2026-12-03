@@ -16,12 +16,15 @@
         </button>
         <h1><a href="https://github.com/bohonghuang/closynth-web" aria-label="Closynth on GitHub">Closynth</a></h1>
         <div class="transport">
-          <button id="play" type="button" disabled aria-label="Play" title="Play · right-click for Synth">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
-              <path class="play-icon" d="M8 5v14l11-7z"/>
-              <path class="pause-icon" d="M6 5h4v14H6zM14 5h4v14h-4z"/>
-            </svg>
-          </button>
+          <div class="play-control">
+            <button id="play" type="button" disabled aria-label="Play" title="Play · right-click for Synth">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                <path class="play-icon" d="M8 5v14l11-7z"/>
+                <path class="pause-icon" d="M6 5h4v14H6zM14 5h4v14h-4z"/>
+              </svg>
+            </button>
+            <button id="event-error-badge" type="button" popovertarget="event-errors" hidden></button>
+          </div>
           <output id="phase" class="sr-only" aria-live="polite">STOP</output>
         </div>
         <input id="file" type="file" aria-label="Open music file (select MIDI and SoundFont together)" multiple hidden>
@@ -103,6 +106,14 @@
         </div>
       </section>
     </main>
+    <div id="event-errors" popover role="dialog" aria-labelledby="event-errors-title">
+      <div class="event-errors-heading">
+        <h2 id="event-errors-title">Ignored playback errors</h2>
+        <button type="button" popovertarget="event-errors" popovertargetaction="hide" autofocus>Close</button>
+      </div>
+      <ol id="event-error-list"></ol>
+      <p class="event-error-empty">No ignored errors.</p>
+    </div>
     <div id="file-sources" popover>
       <button id="file-local" type="button">From local files…</button>
       <button id="file-remote" type="button">From URL…</button>

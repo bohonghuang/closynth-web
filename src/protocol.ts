@@ -58,6 +58,9 @@ export interface Engine {
   stepTrack(index: number, delta: -1 | 1, emit: boolean): void;
   jumpTrack(index: number, position: number, emit: boolean): void;
   snapshot(previewRows: number): Snapshot;
+  eventErrorCount(): number;
+  eventErrorMessages(start: number): string[];
+  clearEventErrors(): void;
   renderInto(pcm: Float32Array<ArrayBuffer>, synth: boolean, keepAlive?: boolean): boolean;
 }
 
@@ -70,6 +73,7 @@ export type Command =
   | { type: 'pianoNote'; channel: number; note: PianoNote }
   | { type: 'stepTrack'; index: number; delta: -1 | 1; emit: boolean }
   | { type: 'jumpTrack'; index: number; position: number; emit: boolean }
+  | { type: 'watchEventErrors' | 'clearEventErrors' }
   | { type: 'attachAudio'; epoch: number; port: MessagePort; deviceRate: number };
 
 export type Request = Command & { sessionId: number; requestId: number };
@@ -86,6 +90,7 @@ export type WorkerMessage = { sessionId: number } & (
   | ({ type: 'state'; requestId: number | null; audio: 'keep' | 'replace' | 'detach'; epoch?: number;
        opened?: OpenResult; snapshot?: Snapshot } & State)
   | { type: 'error'; requestId: number | null; reason: string; epoch?: number }
+  | { type: 'eventErrors'; count: number; list?: { view: number; reset: boolean; messages: string[] } }
   | { type: 'snapshot'; epoch: number; frame: number; snapshot: Snapshot }
   | { type: 'health'; epoch: number; sourceFrame: number; underrunFrames: number; peak: number }
 );

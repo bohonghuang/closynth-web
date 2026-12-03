@@ -10,6 +10,25 @@ const bytes = rom.buffer.slice(rom.byteOffset, rom.byteOffset + rom.byteLength);
 const settings = { speedMilli: 1000, sampleRate: 32000, fps: 60, resampler: 'nearest' };
 const engine = () => loadSync(module).exports;
 
+// Two note-ons use a Game Freak DPCM sample that parses but cannot play.
+function compressedSampleRom() {
+  const image = new Uint8Array(0x740);
+  const view = new DataView(image.buffer);
+  const pointer = (at, offset) => view.setUint32(at, 0x08000000 + offset, true);
+  for (let i = 0; i < 20; i++) pointer(i * 8, i ? 0xac : 0xa0);
+  for (const [header, track] of [[0xa0, 0xc0], [0xac, 0xe0]]) {
+    image[header] = 1;
+    pointer(header + 4, 0x100);
+    pointer(header + 8, track);
+  }
+  image.set([0xbd, 0, 0xd0, 60, 100, 0xd0, 62, 100, 0xbd, 1, 0x90, 0xb1], 0xc0);
+  image[0xe0] = 0xb1;
+  for (let program = 1; program < 128; program++) image[0x100 + program * 12] = 1;
+  pointer(0x104, 0x700);
+  image[0x700] = 1;
+  return image.buffer;
+}
+
 for (const [env, name, song] of [
   ['SDAT', 'swan_sound_data.sdat', 'BGM_VS_NORAPOKE'],
   ['BCSAR', 'mset.bcsar', 'BGM_CTR_MSET'],
@@ -54,6 +73,34 @@ for (const [env, name, song] of [
     t.diagnostic(`${budget.toFixed(0)} ms audio in ${elapsed.toFixed(1)} ms (${(budget / elapsed).toFixed(2)}× realtime)`);
   });
 }
+
+test('playback advances past failed events and retains messages until dismissed or a different song opens', () => {
+  const player = engine();
+  const { frameSize } = player.openFile('dpcm.gba', compressedSampleRom(), settings);
+  const pcm = new Float32Array(frameSize * 2);
+  const count = () => player.eventErrorCount();
+  assert.equal(count(), 0);
+  assert.equal(player.renderInto(pcm, false), false);
+  const snapshot = player.snapshot(-1);
+  assert.equal(snapshot.channels[0].fields[snapshot.channelFields.indexOf('program')], 1);
+  assert.equal(count(), 2);
+  const messages = player.eventErrorMessages(0);
+  assert.equal(messages.length, 2);
+  for (const message of messages) assert.match(message, /unsupported sample compression/i);
+  assert.deepEqual(player.eventErrorMessages(1), [messages[1]]);
+
+  player.resetSong();
+  player.jumpTrack(0, 0, true);
+  player.jumpTrack(0, 1, true);
+  assert.equal(count(), 3);
+  player.clearEventErrors();
+  assert.equal(count(), 0);
+  assert.deepEqual(player.eventErrorMessages(0), []);
+  player.jumpTrack(0, 2, true);
+  assert.equal(count(), 1);
+  player.selectSong(1);
+  assert.equal(count(), 0);
+});
 
 test('real ROM, transport state, channel overrides and output rate changes', () => {
   const player = engine();

@@ -6,12 +6,26 @@
 (defstruct track-view
   track events (position -1) (timer 0) (duration 0) (event-serial 0)
   (preview -1) rows catalog (width 16))
+
+(defun make-event-errors ()
+  (make-array 0 :adjustable t :fill-pointer 0))
+
 (defstruct session
   player constructor songs (selected 0) settings frame-size storage left right
   frozen-tracks track-views channel-class channel-slots channel-fields
-  (column-chars 16) (disabled (make-hash-table)))
+  (column-chars 16) (disabled (make-hash-table)) (event-errors (make-event-errors)))
 
 (defvar *session* nil)
+(defvar *event-errors* nil)
+
+(defmethod event-emit :around (event target)
+  (declare (ignore event target))
+  (if *event-errors*
+      (handler-case (call-next-method)
+        (error (condition)
+          (vector-push-extend condition *event-errors*)
+          nil))
+      (call-next-method)))
 
 (defun read-settings (object)
   (let* ((name (js:get object "resampler"))
@@ -30,6 +44,7 @@
 (defmacro with-live-settings ((session &optional synth) &body body)
   `(let* ((settings (session-settings ,session))
           (*sample-rate* (settings-rate settings))
+          (*event-errors* (session-event-errors ,session))
           (*render-interval* (/ (session-frame-size ,session) *sample-rate*))
           (*tick-interval* (* *render-interval* (/ (settings-speed settings) 1000)))
           (closynth-cli:*player* (session-player ,session))
@@ -199,10 +214,25 @@
          (player (with-build-settings (settings)
                    (if (plusp (length songs)) (funcall constructor :song (aref songs index))
                        (funcall constructor)))))
+    (unless (= index (session-selected session)) (clear-event-errors))
     (install-player session player index)
     nil))
 
 (defun reset-song () (select-song (session-selected *session*)))
+
+(defun event-error-count ()
+  (length (session-event-errors *session*)))
+
+(defun event-error-messages (start)
+  (let* ((errors (session-event-errors *session*))
+         (messages (make-array (- (length errors) start))))
+    (loop for i from start below (length errors) for j from 0 do
+      (setf (aref messages j) (princ-to-string (aref errors i))))
+    (js:to-js messages)))
+
+(defun clear-event-errors ()
+  (setf (session-event-errors *session*) (make-event-errors))
+  nil)
 
 (defun configure (object)
   (let* ((session *session*) (new (read-settings object))
@@ -371,4 +401,7 @@
 (js:export "stepTrack" #'step-track)
 (js:export "jumpTrack" #'jump-track)
 (js:export "snapshot" #'snapshot)
+(js:export "eventErrorCount" #'event-error-count)
+(js:export "eventErrorMessages" #'event-error-messages)
+(js:export "clearEventErrors" #'clear-event-errors)
 (js:export "renderInto" #'render-into)
