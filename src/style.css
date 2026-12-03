@@ -45,9 +45,10 @@ h2 { font-size: 1rem; color: var(--accent); }
 .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .metrics { color: var(--dim); font-size: .83rem; white-space: nowrap; }
 .metrics b { color: #eee9fa; font-variant-numeric: tabular-nums; }
-#play { min-inline-size: 44px; color: var(--active); font-size: 1.2rem; line-height: 1; touch-action: manipulation; }
+#play { display: grid; place-items: center; min-inline-size: 44px; color: var(--active); touch-action: manipulation; }
 #play[data-mode="PLAY"] { color: var(--danger); }
 #play[data-mode="SYNTH"] { color: #ffd766; }
+#play:not([data-mode="PLAY"]) .pause-icon, #play[data-mode="PLAY"] .play-icon { display: none; }
 #filename { flex: 0 1 auto; }
 #file-sources {
   position-area: block-end span-inline-end;

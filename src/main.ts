@@ -91,7 +91,6 @@ function updateControls() {
   panels.setBusy(!idle);
   playlist.setBusy(!idle);
   const action = state.phase === 'SYNTH' ? 'Exit Synth' : suspended ? 'Resume audio' : live ? 'Pause' : 'Play';
-  play.textContent = state.phase === 'PLAY' && !suspended ? '⏸' : '▶';
   play.dataset.mode = suspended && state.phase !== 'SYNTH' ? 'PAUSE' : state.phase;
   play.setAttribute('aria-label', action);
   play.title = state.phase === 'SYNTH' ? 'Click, right-click, or hold to exit Synth'
