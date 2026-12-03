@@ -109,7 +109,9 @@
     <div id="event-errors" popover role="dialog" aria-labelledby="event-errors-title">
       <div class="event-errors-heading">
         <h2 id="event-errors-title">Ignored playback errors</h2>
-        <button type="button" popovertarget="event-errors" popovertargetaction="hide" autofocus>Close</button>
+        <button class="icon-button" type="button" aria-label="Close ignored playback errors" popovertarget="event-errors" popovertargetaction="hide" autofocus>
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
       </div>
       <ol id="event-error-list"></ol>
       <p class="event-error-empty">No ignored errors.</p>

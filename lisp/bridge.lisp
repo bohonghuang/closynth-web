@@ -18,7 +18,7 @@
 (defvar *session* nil)
 (defvar *event-errors* nil)
 
-(defmethod event-emit :around (event target)
+(defmethod event-emit :around ((event event-note-on) target)
   (declare (ignore event target))
   (if *event-errors*
       (handler-case (call-next-method)

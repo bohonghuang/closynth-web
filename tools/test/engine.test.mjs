@@ -74,7 +74,7 @@ for (const [env, name, song] of [
   });
 }
 
-test('playback advances past failed events and retains messages until dismissed or a different song opens', () => {
+test('playback advances past failed note-ons and retains messages until dismissed or a different song opens', () => {
   const player = engine();
   const { frameSize } = player.openFile('dpcm.gba', compressedSampleRom(), settings);
   const pcm = new Float32Array(frameSize * 2);

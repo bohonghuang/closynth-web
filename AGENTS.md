@@ -23,7 +23,7 @@ Use the filename button beside **Playlist** to choose local files or open an HTT
 ## Interaction contracts
 
 - The playback button follows the logo. A secondary action enters Synth; either primary or secondary activation in Synth returns directly to Play without replacing the audio stream.
-- Playback skips events that signal errors. The red badge on Play opens the current song’s ignored errors; closing the list clears them.
+- Playback skips failed `event-note-on` events, including timed note-ons; other event errors propagate. The red badge on Play opens the current song’s ignored errors; closing the list clears them.
 - On mobile, the Playlist menu sits at the left, the logo stays centered, and the Settings gear sits at the right. BPM is shown only when Settings is open; on desktop it remains visible in the toolbar.
 - A channel number toggles mute on primary activation and solo on secondary activation.
 - Piano gestures use the same `channel-note-on` and `channel-note-off` API as the TUI. Sample the pointer event's actual position without filling in skipped keys. Velocity is the hit depth relative to the key's own height; keep only the latest unrendered hit per channel.
