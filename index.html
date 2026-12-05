@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#151124">
+    <title>Closynth</title>
+    <link rel="icon" href="data:,">
+    <script type="module" crossorigin src="./assets/index-Btf_3cI0.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CI_pov3J.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topline">
+        <button id="playlist-toggle" class="icon-button" type="button" aria-label="Playlist" aria-controls="playlist" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <h1><a href="https://github.com/bohonghuang/closynth-web" aria-label="Closynth on GitHub">Closynth</a></h1>
+        <div class="transport">
+          <div class="play-control">
+            <button id="play" type="button" disabled aria-label="Play" title="Play · right-click for Synth">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                <path class="play-icon" d="M8 5v14l11-7z"/>
+                <path class="pause-icon" d="M6 5h4v14H6zM14 5h4v14h-4z"/>
+              </svg>
+            </button>
+            <button id="event-error-badge" type="button" popovertarget="event-errors" hidden></button>
+          </div>
+          <output id="phase" class="sr-only" aria-live="polite">STOP</output>
+        </div>
+        <input id="file" type="file" aria-label="Open music file (select MIDI and SoundFont together)" multiple hidden>
+        <div id="tempo" class="numeric"><label for="bpm">BPM</label><output id="bpm" class="numeric-field">–</output></div>
+        <button id="settings-toggle" class="icon-button" type="button" aria-label="Settings" aria-controls="settings" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+            <path d="M10 2h4l.5 3 1.5.6L18.4 4 20 5.6 18.4 8l.6 1.5 3 .5v4l-3 .5-.6 1.5 1.6 2.4-1.6 1.6-2.4-1.6-1.5.6-.5 3h-4l-.5-3-1.5-.6L5.6 20 4 18.4 5.6 16 5 14.5 2 14v-4l3-.5.6-1.5L4 5.6 5.6 4 8 5.6 9.5 5z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+        </button>
+        <fieldset id="settings" class="settings" aria-label="Engine settings" disabled>
+          <div class="numeric">
+            <label for="speed">Speed</label>
+            <div class="numeric-editor">
+              <input id="speed" class="numeric-field" type="text" inputmode="decimal" value="1.00" autocomplete="off">
+              <div class="steppers">
+                <button id="speed-up" type="button" aria-label="Increase speed">+</button>
+                <button id="speed-down" type="button" aria-label="Decrease speed">−</button>
+              </div>
+            </div>
+          </div>
+          <div class="numeric">
+            <label for="rate">Sample rate</label>
+            <div class="numeric-editor">
+              <input id="rate" class="numeric-field" type="text" inputmode="numeric" value="32000" autocomplete="off">
+              <div class="steppers">
+                <button id="rate-up" type="button" aria-label="Increase sample rate">+</button>
+                <button id="rate-down" type="button" aria-label="Decrease sample rate">−</button>
+              </div>
+            </div>
+          </div>
+          <div class="numeric">
+            <label for="fps">Engine FPS</label>
+            <div class="numeric-editor">
+              <input id="fps" class="numeric-field" type="text" inputmode="numeric" value="60" autocomplete="off">
+              <div class="steppers">
+                <button id="fps-up" type="button" aria-label="Increase engine FPS">+</button>
+                <button id="fps-down" type="button" aria-label="Decrease engine FPS">−</button>
+              </div>
+            </div>
+          </div>
+          <label class="resampler">Resampler <select id="resampler"><option value="nearest">NEAREST</option></select></label>
+        </fieldset>
+      </div>
+      <p id="error" role="alert" hidden></p>
+    </header>
+    <main class="workspace">
+      <div id="playlist-backdrop" class="playlist-backdrop" hidden></div>
+      <section id="playlist" class="panel playlist" aria-labelledby="playlist-title">
+        <div class="panel-heading">
+          <h2 id="playlist-title">Playlist</h2>
+          <button id="filename" class="truncate" type="button" title="Open file" popovertarget="file-sources">No file...</button>
+          <button id="playlist-close" class="icon-button" type="button" aria-label="Close playlist">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div class="search">
+          <input id="search" type="search" aria-label="Search songs" placeholder="Search songs" autocomplete="off" disabled>
+        </div>
+        <p id="playlist-error" role="alert" hidden></p>
+        <div class="song-scroll">
+          <p id="playlist-empty" class="empty">No file open</p>
+          <ol id="songs" class="songs"></ol>
+        </div>
+      </section>
+      <section class="panel channels" aria-labelledby="channels-title">
+        <div class="panel-heading"><h2 id="channels-title">Channels</h2><span class="metrics"><b id="live-voices">0</b> live voices</span></div>
+        <div class="channel-scroll">
+          <p id="channels-empty" class="empty">No channels</p>
+          <div id="channel-fields" class="channel-fields channel-line" hidden></div>
+          <ul id="channels" class="channel-list"></ul>
+        </div>
+      </section>
+      <section class="panel tracks" aria-labelledby="tracks-title">
+        <div class="panel-heading"><h2 id="tracks-title">Tracks</h2></div>
+        <div id="track-scroll" class="track-scroll">
+          <p id="tracks-empty" class="empty">No tracks</p>
+          <div id="tracks" class="track-list"></div>
+        </div>
+      </section>
+    </main>
+    <div id="event-errors" popover role="dialog" aria-labelledby="event-errors-title">
+      <div class="event-errors-heading">
+        <h2 id="event-errors-title">Ignored playback errors</h2>
+        <button class="icon-button" type="button" aria-label="Close ignored playback errors" popovertarget="event-errors" popovertargetaction="hide" autofocus>
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <ol id="event-error-list"></ol>
+      <p class="event-error-empty">No ignored errors.</p>
+    </div>
+    <div id="file-sources" popover>
+      <button id="file-local" type="button">From local files…</button>
+      <button id="file-remote" type="button">From URL…</button>
+    </div>
+    <dialog id="file-dialog" aria-labelledby="file-heading">
+      <form id="file-url-form">
+        <h2 id="file-heading">Open from URL</h2>
+        <label for="file-url">Music URL</label>
+        <input id="file-url" type="url" list="file-url-examples" placeholder="https://example.org/music.xm" aria-describedby="file-url-help" autocomplete="off" autofocus required>
+        <datalist id="file-url-examples">
+          <option value="https://api.modarchive.org/downloads.php?moduleid=66187#funky_stars.xm" label="funky_stars.xm — Mod Archive"></option>
+          <option value="https://api.modarchive.org/downloads.php?moduleid=191789#aryx.s3m" label="aryx.s3m — Mod Archive"></option>
+          <option value="https://api.modarchive.org/downloads.php?moduleid=32782#ace-love.it" label="ace-love.it — Mod Archive"></option>
+        </datalist>
+        <p id="file-url-help">Downloads go directly to your browser. The server must allow browser access (CORS). If a URL has no filename, append one as a fragment, e.g. <code>#music.xm</code>.</p>
+        <p id="file-url-error" role="alert" hidden></p>
+        <div class="file-actions">
+          <button id="file-cancel" type="button">Cancel</button>
+          <button id="file-url-open" type="submit">Open URL</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>
