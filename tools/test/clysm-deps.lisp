@@ -3,7 +3,7 @@
 
 (assert (not (find-package :clingon)))
 (dolist (system '("closynth.agb" "closynth.nitro" "closynth.citrus" "closynth.midi"
-                  "closynth.mod.xm" "closynth.mod.s3m"))
+                  "closynth.tracker.xm" "closynth.tracker.s3m"))
   (assert (asdf:component-loaded-p system)))
 
 (loop for (single sign) in (list (list float-features:short-float-positive-infinity 0)
