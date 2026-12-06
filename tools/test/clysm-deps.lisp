@@ -2,9 +2,7 @@
 (asdf:load-system :closynth-web)
 
 (assert (not (find-package :clingon)))
-(dolist (system '("closynth.agb" "closynth.nitro" "closynth.citrus" "closynth.midi"
-                  "closynth.tracker.xm" "closynth.tracker.s3m"))
-  (assert (asdf:component-loaded-p system)))
+(assert (asdf:component-loaded-p "closynth-cli.backends"))
 
 (loop for (single sign) in (list (list float-features:short-float-positive-infinity 0)
                                 (list float-features:short-float-negative-infinity 1)

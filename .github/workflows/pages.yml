@@ -41,11 +41,11 @@ jobs:
           fi
           projects="$QUICKLISP_HOME/local-projects"
           mkdir -p "$projects"
-          for repo in closynth closynth-cli closynth.nintendo closynth.agb closynth.nitro closynth.citrus closynth.midi closynth.tracker cl-nitro cl-sappy cl-xm cl-s3m cl-it; do
+          for repo in closynth closynth-cli closynth.nintendo closynth.agb closynth.nitro closynth.citrus closynth.midi closynth.tracker cl-nitro cl-sappy cl-xm cl-s3m cl-it cl-mod cl-mo3; do
             git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
               clone --depth 1 "https://github.com/bohonghuang/$repo.git" "$projects/$repo"
           done
-          for repo in cl-nintendo-ware cl-smf cl-sf2 array-spops binstruct parsonic buffered-streams cliff; do
+          for repo in cl-nintendo-ware cl-smf cl-sf2 array-spops binstruct parsonic buffered-streams cliff cl-minimp3 cl-stb-vorbis; do
             git clone --depth 1 "https://github.com/bohonghuang/$repo.git" "$projects/$repo"
           done
 
@@ -76,8 +76,17 @@ jobs:
         run: |
           npm ci
           npm run build
-          node -e 'new WebAssembly.Module(require("node:fs").readFileSync("dist/engine/closynth.wasm"))'
           touch dist/.nojekyll
+
+      - name: Smoke-test Tracker playback
+        run: |
+          projects="$QUICKLISP_HOME/local-projects"
+          node tools/test/playback-smoke.mjs \
+            "$projects/cl-xm/test/data/funky_stars.xm" \
+            "$projects/cl-s3m/test/data/aryx.s3m" \
+            "$projects/cl-it/test/data/ace-love.it" \
+            "$projects/cl-mod/test/data/jesper_k_.mod" \
+            "$projects/cl-mo3/test/data/mainmusic.mo3"
 
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -219,8 +219,7 @@ test('manual piano notes use channel instruments, velocity and note-off', () => 
   assert.ok(soft > 0 && hard > soft, `soft=${soft}, hard=${hard}`);
 });
 
-test('empty, unknown and unavailable backends do not open', () => {
+test('empty and unknown files do not open', () => {
   assert.throws(() => engine().openFile('empty.gba', new Uint8Array(0).buffer, settings));
   assert.throws(() => engine().openFile('valid.unknown', bytes, settings), /Unrecognized file format/);
-  assert.throws(() => engine().openFile('valid.sdat', bytes, settings), /backend/i);
 });
