@@ -373,11 +373,16 @@
                     (incf voices count)
                     (js:object "index" index "enabled" (if (gethash index (session-disabled session)) :false t)
                                "voiceCount" count "keys" keys
-                               "fields" (map 'vector (lambda (slot)
-                                                        (let ((value (read-slot channel slot)))
-                                                          (cond ((realp value) value)
-                                                                ((and value (symbolp value)) (string-downcase (symbol-name value)))
-                                                                (t :null))))
+                               "fields" (map 'vector
+                                             (lambda (slot)
+                                               (if (and (slot-exists-p channel slot) (slot-boundp channel slot))
+                                                   (let ((value (slot-value channel slot)))
+                                                     (typecase value
+                                                       (null "NIL")
+                                                       (real value)
+                                                       (symbol (string-downcase (symbol-name value)))
+                                                       (t :null)))
+                                                   :null))
                                              slots))))
                 indices))
          (tracks nil))
