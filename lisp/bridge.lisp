@@ -378,7 +378,6 @@
                                                (if (and (slot-exists-p channel slot) (slot-boundp channel slot))
                                                    (let ((value (slot-value channel slot)))
                                                      (typecase value
-                                                       (null "NIL")
                                                        (real value)
                                                        (symbol (string-downcase (symbol-name value)))
                                                        (t :null)))
