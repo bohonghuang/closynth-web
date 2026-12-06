@@ -162,9 +162,9 @@ h2 { font-size: 1rem; color: var(--accent); }
 .track-list { display: grid; gap: .4rem; padding: .45rem; min-inline-size: 0; }
 .track-list:empty { display: none; }
 .track-card { display: flex; flex-direction: column; min-inline-size: 0; min-block-size: 0; border: 1px solid var(--edge); border-radius: .5rem; padding: .4rem; background: #201a31; }
-.track-heading { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: .25rem; }
+.track-heading { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: .25rem; }
 .track-heading h3 { font: 600 .88rem system-ui, sans-serif; white-space: nowrap; }
-.track-arrow { min-inline-size: 44px; padding: 0; font-size: 1.25rem; touch-action: manipulation; }
+.track-heading button { min-inline-size: 44px; padding: 0; font-size: 1.25rem; touch-action: manipulation; }
 .track-count, .events { font: .85rem/1.5 var(--mono); }
 .track-count { color: var(--dim); margin-block: .25rem; }
 .events { position: relative; overflow: hidden auto; overflow-anchor: none; block-size: calc(5 * var(--event-height)); }
@@ -216,7 +216,7 @@ h2 { font-size: 1rem; color: var(--accent); }
   .channel-line > .channel-extra:nth-child(n+3) { text-align: end; }
   .channel-fields > :first-child { text-align: center; }
   .track-list { display: flex; inline-size: max-content; block-size: 100%; }
-  .track-card { flex: none; inline-size: var(--track-width, 16ch); font-family: var(--mono); }
-  .track-arrow { min-block-size: 28px; min-inline-size: 28px; }
+  .track-card { flex: none; inline-size: calc(var(--track-width, 16ch) + 2rem); font-family: var(--mono); }
+  .track-heading button { min-block-size: 28px; min-inline-size: 28px; }
   .events { flex: 1; block-size: auto; min-block-size: 0; overscroll-behavior-y: contain; }
 }

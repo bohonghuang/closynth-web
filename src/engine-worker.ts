@@ -204,6 +204,10 @@ function control(request: Exclude<Request, { type: 'open' }>) {
       engine.clearEventErrors();
       publishEventErrors();
       return;
+    case 'closeTrack':
+      engine.closeTrack(request.index);
+      capture = !live();
+      break;
     case 'jumpTrack':
       engine.jumpTrack(request.index, request.position, request.emit);
       capture = !live();

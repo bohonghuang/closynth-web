@@ -139,6 +139,12 @@ test('real ROM, transport state, channel overrides and output rate changes', () 
   assert.ok(nonzero.every(Boolean) && keys && moved && countdown, JSON.stringify({ nonzero, keys, moved, countdown }));
   const waiting = player.snapshot(-1).tracks.find(row => row.remaining > 0 && row.remaining < 1);
   assert.ok(waiting);
+  player.closeTrack(waiting.index);
+  const closed = player.snapshot(-1).tracks.find(row => row.index === waiting.index);
+  assert.equal(closed.position, waiting.total);
+  assert.equal(closed.remaining, 0);
+  player.closeTrack(waiting.index);
+  assert.equal(player.snapshot(-1).tracks.find(row => row.index === waiting.index).position, waiting.total);
   player.jumpTrack(waiting.index, waiting.position, false);
   const reset = player.snapshot(-1).tracks.find(row => row.index === waiting.index);
   assert.equal(reset.position, waiting.position);

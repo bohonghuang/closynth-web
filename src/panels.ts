@@ -7,6 +7,7 @@ type Actions = {
   channel(action: ChannelAction, index: number): void;
   step(index: number, delta: -1 | 1, emit: boolean): void;
   jump(index: number, position: number, emit: boolean): void;
+  close(index: number): void;
   piano(index: number, note: PianoNote): void;
 };
 
@@ -211,6 +212,7 @@ class TrackRow {
   private readonly window = document.createElement('div');
   private readonly fill = span('event-fill');
   private readonly visible: { node: HTMLButtonElement; label: Text }[] = [];
+  private readonly closeButton: HTMLButtonElement;
   private readonly stepButtons: HTMLButtonElement[];
   private readonly resize: ResizeObserver;
   private catalog: string[] = [];
@@ -225,6 +227,9 @@ class TrackRow {
     this.node.className = 'track-card';
     const header = document.createElement('header');
     header.className = 'track-heading';
+    this.closeButton = button('×', 'track-close', () => actions.close(index));
+    this.closeButton.setAttribute('aria-label', `Close Track ${index}`);
+    this.closeButton.title = 'Close track';
     const title = document.createElement('h3');
     title.textContent = `Track ${index}`;
     this.stepButtons = ([-1, 1] as const).map(delta => {
@@ -235,7 +240,7 @@ class TrackRow {
       secondaryAction(arrow, () => actions.step(index, delta, false));
       return arrow;
     });
-    header.append(title, ...this.stepButtons);
+    header.append(this.closeButton, title, ...this.stepButtons);
     this.count.className = 'track-count';
     this.events.className = 'events';
     this.events.style.setProperty('--event-height', `${eventHeight}px`);
@@ -275,6 +280,7 @@ class TrackRow {
 
   setBusy(busy: boolean): void {
     this.busy = busy;
+    disabled(this.closeButton, busy);
     for (const arrow of this.stepButtons) disabled(arrow, busy || !this.catalog.length);
     for (const { node } of this.visible) disabled(node, busy);
   }

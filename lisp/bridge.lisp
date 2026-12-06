@@ -317,6 +317,14 @@
       (refresh-tracks session)))
   nil)
 
+(defun close-track (index)
+  (let* ((session *session*)
+         (track (aref (player-tracks (session-player session)) index)))
+    (setf (track-position track) (length (track-events track))
+          (track-timer track) 0)
+    (refresh-tracks session))
+  nil)
+
 (defun track-state (view index preview)
   (let* ((events (track-view-events view)) (position (track-view-position view))
          (total (length events)) (timer (track-view-timer view)) (duration (track-view-duration view)))
@@ -400,6 +408,7 @@
 (js:export "noteOff" #'note-off)
 (js:export "stepTrack" #'step-track)
 (js:export "jumpTrack" #'jump-track)
+(js:export "closeTrack" #'close-track)
 (js:export "snapshot" #'snapshot)
 (js:export "eventErrorCount" #'event-error-count)
 (js:export "eventErrorMessages" #'event-error-messages)

@@ -57,6 +57,7 @@ export interface Engine {
   noteOff(channel: number, key: number): void;
   stepTrack(index: number, delta: -1 | 1, emit: boolean): void;
   jumpTrack(index: number, position: number, emit: boolean): void;
+  closeTrack(index: number): void;
   snapshot(previewRows: number): Snapshot;
   eventErrorCount(): number;
   eventErrorMessages(start: number): string[];
@@ -73,6 +74,7 @@ export type Command =
   | { type: 'pianoNote'; channel: number; note: PianoNote }
   | { type: 'stepTrack'; index: number; delta: -1 | 1; emit: boolean }
   | { type: 'jumpTrack'; index: number; position: number; emit: boolean }
+  | { type: 'closeTrack'; index: number }
   | { type: 'watchEventErrors' | 'clearEventErrors' }
   | { type: 'attachAudio'; epoch: number; port: MessagePort; deviceRate: number };
 
