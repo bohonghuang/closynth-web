@@ -366,10 +366,11 @@
                     (loop for voice across (channel-voices channel)
                           when (and voice (not (voice-dead-p voice))) do
                             (incf count)
-                            (let ((key (voice-key voice)))
-                              (when (and (integerp key) (<= 0 key 127))
-                                (let ((word (ash key -5)))
-                                  (setf (aref keys word) (logior (aref keys word) (ash 1 (logand key 31))))))))
+                            (when (plusp (voice-volume voice))
+                              (let ((key (voice-key voice)))
+                                (when (and (integerp key) (<= 0 key 127))
+                                  (let ((word (ash key -5)))
+                                    (setf (aref keys word) (logior (aref keys word) (ash 1 (logand key 31)))))))))
                     (incf voices count)
                     (js:object "index" index "enabled" (if (gethash index (session-disabled session)) :false t)
                                "voiceCount" count "keys" keys
