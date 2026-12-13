@@ -3,12 +3,13 @@ import { element } from './dom.ts';
 import { stagePianoNote, type PendingPianoNotes } from './piano-input.ts';
 import { Panels } from './panels.ts';
 import { desktop, Playlist } from './playlist.ts';
-import { activeWaveform, defaults, reason, type Command, type Request, type Snapshot, type State, type WorkerMessage } from './protocol.ts';
+import { activeWaveform, defaults, reason, type BackendFormat, type Command, type Request, type Snapshot, type State, type WorkerMessage } from './protocol.ts';
 import { SettingsControls } from './settings.ts';
 import { VisualTimeline } from './visual-clock.ts';
 import { secondaryAction } from './secondary-action.ts';
 
 const assetRoot = new URL(import.meta.env.BASE_URL + 'engine/', document.baseURI);
+const hostUrl = new URL('clysm/web/lib.mjs', assetRoot).href;
 let modulePromise: Promise<WebAssembly.Module> | undefined;
 function compileEngine() {
   return modulePromise ??= (async () => {
@@ -347,7 +348,7 @@ async function openFile(file: File, soundFont?: File) {
       if (worker === next) workerMessage(data);
     });
     next.addEventListener('error', event => { if (worker === next) workerFailed(event); });
-    send({ type: 'open', module, hostUrl: new URL('clysm/web/lib.mjs', assetRoot).href, file,
+    send({ type: 'open', module, hostUrl, file,
       soundFont, settings: state.settings }, id);
   } catch (error) {
     if (session === sessionId) failOpen(reason(error));
@@ -366,6 +367,65 @@ settings.addEventListener('keydown', event => {
     settingsToggle.focus();
   }
 });
+const logo = element<HTMLButtonElement>('logo');
+const backendPanel = element('backend-panel');
+const backendFormats = element('backend-formats');
+let backendLoad: Promise<void> | undefined;
+let pinned = false;
+
+function loadBackendFormats() {
+  if (backendLoad) return;
+  backendFormats.textContent = 'Loading supported formats…';
+  backendLoad = (async () => {
+    const module = await compileEngine();
+    const catalog = new Worker(new URL('./backend-catalog-worker.ts', import.meta.url), { type: 'module' });
+    const formats = await new Promise<BackendFormat[]>((resolve, reject) => {
+      catalog.onmessage = ({ data }: MessageEvent<{ formats: BackendFormat[] } | { error: string }>) => {
+        if ('error' in data) reject(new Error(data.error));
+        else resolve(data.formats);
+      };
+      catalog.onerror = event => reject(new Error(event.message));
+      catalog.postMessage({ module, hostUrl });
+    }).finally(() => catalog.terminate());
+    backendFormats.replaceChildren(...formats.map(({ name, extensions }) => {
+      const group = document.createElement('section');
+      group.className = 'backend-group';
+      const heading = document.createElement('h2');
+      heading.textContent = name;
+      const list = document.createElement('div');
+      list.className = 'backend-extensions';
+      for (const extension of extensions) {
+        const badge = document.createElement('code');
+        badge.textContent = `.${extension}`;
+        list.append(badge);
+      }
+      group.append(heading, list);
+      return group;
+    }));
+  })().catch(error => {
+    backendFormats.textContent = `Could not load supported formats: ${reason(error)}`;
+    backendLoad = undefined;
+  });
+}
+
+logo.addEventListener('click', () => { pinned = !backendPanel.matches(':popover-open'); });
+logo.addEventListener('pointerenter', event => {
+  if (event.pointerType === 'mouse' && !backendPanel.matches(':popover-open')) backendPanel.showPopover();
+});
+for (const node of [logo, backendPanel]) {
+  node.addEventListener('pointerleave', event => {
+    const next = event.relatedTarget;
+    if (event.pointerType === 'mouse' && !pinned && !backendPanel.contains(next as Node) && !logo.contains(next as Node)
+        && !backendPanel.contains(document.activeElement)) backendPanel.hidePopover();
+  });
+}
+backendPanel.addEventListener('toggle', () => {
+  const open = backendPanel.matches(':popover-open');
+  logo.setAttribute('aria-expanded', String(open));
+  if (open) loadBackendFormats();
+  else pinned = false;
+});
+
 const inlineSettings = element('settings-inline');
 const topline = inlineSettings.parentElement!;
 const settingsGroups = Array.from(settings.children) as HTMLElement[];

@@ -68,7 +68,13 @@ export type Phase = 'STOP' | 'PLAY' | 'PAUSE' | 'SYNTH';
 // A new key releases the previous key on that piano; null only releases it.
 export type PianoNote = { key: number; velocity: number } | null;
 
+export interface BackendFormat {
+  name: string;
+  extensions: string[];
+}
+
 export interface Engine {
+  backendFormats(): BackendFormat[];
   openFile(name: string, bytes: ArrayBuffer, settings: Settings, soundFont?: ArrayBuffer): OpenResult;
   selectSong(index: number): void;
   resetSong(): void;

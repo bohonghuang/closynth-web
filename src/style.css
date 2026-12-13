@@ -32,8 +32,21 @@ button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent);
 .icon-button svg { display: block; margin-inline: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: 1.25rem; letter-spacing: -.025em; }
-h1 a { color: inherit; text-decoration: none; }
-h1 a:hover { text-decoration: underline; }
+#logo { anchor-name: --logo; font: inherit; letter-spacing: inherit; background: transparent; border-color: transparent; }
+#logo:hover, #logo[aria-expanded="true"] { background: var(--layer); border-color: var(--edge); }
+#backend-panel {
+  position-anchor: --logo; inset: auto; top: anchor(bottom); left: anchor(left);
+  position-try-fallbacks: flip-inline;
+  margin: 0; padding: .65rem; inline-size: min(19rem, calc(100vw - 1rem));
+  max-block-size: calc(100dvh - 5rem); overflow: auto;
+  color: inherit; background: var(--layer); border: 1px solid var(--edge); border-radius: .55rem;
+  box-shadow: 0 .5rem 1.5rem #0008;
+}
+@media (max-width: 767px) { #backend-panel { left: 50%; translate: -50% 0; } }
+.backend-group { padding: .4rem .5rem; margin-block-end: .35rem; border: 1px solid var(--edge); border-radius: .35rem; }
+.backend-extensions { display: flex; flex-wrap: wrap; gap: .3rem; margin-block-start: .25rem; }
+.backend-extensions code { padding: .1rem .3rem; background: var(--edge); border-radius: .25rem; }
+.github-link { display: inline-flex; align-items: center; gap: .45rem; color: inherit; }
 h2 { font-size: 1rem; color: var(--accent); }
 .topbar { padding: .75rem; border-bottom: 1px solid var(--edge); background: var(--layer); }
 .topline, .settings, .transport {
@@ -118,7 +131,8 @@ h2 { font-size: 1rem; color: var(--accent); }
   position: fixed; inset-block-start: 0; inset-inline-end: 0;
   inline-size: max-content; flex-wrap: nowrap; visibility: hidden;
 }
-.visualizer-choices { display: flex; gap: .65rem; }
+.visualizer-choices { display: flex; align-items: center; gap: .65rem; }
+.setting-label { font-size: .82rem; color: var(--dim); }
 .numeric, .setting-select { display: inline-flex; align-items: center; gap: .25rem; }
 .numeric label, .setting-select { font-size: .82rem; color: var(--dim); }
 .setting-select select { font-size: 1rem; }
