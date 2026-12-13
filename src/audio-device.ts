@@ -4,6 +4,7 @@ export class AudioDevice {
   private context?: AudioContext;
   private loaded?: Promise<void>;
   private node?: AudioWorkletNode;
+  private interpolate = true;
   private readonly stateChanged: () => void;
   private readonly failed: (epoch: number, message: string) => void;
 
@@ -26,6 +27,11 @@ export class AudioDevice {
     await Promise.all([resumed, this.loaded]);
   }
 
+  setInterpolation(enabled: boolean) {
+    this.interpolate = enabled;
+    this.node?.port.postMessage({ type: 'interpolation', enabled });
+  }
+
   attach(engineRate: number, epoch: number) {
     const ctx = this.context;
     if (!ctx || !this.loaded) throw new Error('Audio output has not been initialized');
@@ -34,7 +40,7 @@ export class AudioDevice {
       numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { engineRate },
     });
     node.onprocessorerror = () => this.failed(epoch, 'AudioWorklet processor error');
-    node.port.postMessage({ type: 'attach', port: channel.port2 }, [channel.port2]);
+    node.port.postMessage({ type: 'attach', port: channel.port2, interpolate: this.interpolate }, [channel.port2]);
     node.connect(ctx.destination);
     this.node = node;
     return { port: channel.port1, deviceRate: ctx.sampleRate };

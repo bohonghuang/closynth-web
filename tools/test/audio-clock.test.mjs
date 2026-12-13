@@ -89,6 +89,16 @@ test('interpolation crosses PCM blocks, old ports are isolated and EOS drains on
   assert.equal(fresh.messages.filter(message => message.type === 'pull').at(-1).underrunFrames, 0);
 });
 
+test('switching between hold and linear preserves the fractional playback position', () => {
+  const run = sinkFixture();
+  run.block(0, [3, 6, 9]);
+  run.message({ type: 'start' });
+  run.sink.interpolate = false;
+  assert.deepEqual(run.quantum(2), [[3, 3], [-3, -3]]);
+  run.sink.interpolate = true;
+  assert.deepEqual(run.quantum(2), [[7, 9], [-7, -9]]);
+});
+
 test('missing interpolation neighbor holds a sample; only a missing current frame is an underrun', () => {
   const run = sinkFixture();
   run.block(0, [2]);

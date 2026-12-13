@@ -53,6 +53,8 @@ let audioStarted = false;
 const catalogs = new Map<number, string[]>();
 const timeline = new VisualTimeline();
 const audio = new AudioDevice(updateControls, audioFailed);
+const interpolation = element<HTMLInputElement>('output-interp');
+interpolation.addEventListener('change', () => audio.setInterpolation(interpolation.checked));
 
 type PianoCommand = Extract<Command, { type: 'pianoNote' }>;
 let pianoStartup: PendingPianoNotes | undefined;

@@ -1,6 +1,7 @@
 // This module is loaded directly by AudioWorklet; no imports or main-thread PCM.
 export class PcmSink {
-  constructor(engineRate, deviceRate, port) {
+  constructor(engineRate, deviceRate, port, interpolate = true) {
+    this.interpolate = interpolate;
     this.engineRate = engineRate;
     this.deviceRate = deviceRate;
     this.port = port;
@@ -64,7 +65,7 @@ export class PcmSink {
           const offset = (source - current.start) * 2;
           l = current.data[offset];
           r = current.data[offset + 1];
-          if (remainder !== 0 && source + 1 < eos) {
+          if (this.interpolate && remainder !== 0 && source + 1 < eos) {
             const next = source + 1 < current.end ? current
               : this.head + 1 === this.tail ? undefined : queue[(this.head + 1) & 255];
             if (next && source + 1 >= next.start) {
@@ -114,7 +115,8 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
       super();
       this.engineRate = options.processorOptions.engineRate;
       this.port.onmessage = ({ data }) => {
-        if (data.type === 'attach') this.sink = new PcmSink(this.engineRate, sampleRate, data.port);
+        if (data.type === 'attach') this.sink = new PcmSink(this.engineRate, sampleRate, data.port, data.interpolate);
+        if (data.type === 'interpolation' && this.sink) this.sink.interpolate = data.enabled;
         if (data.type === 'detach') {
           this.sink?.port.close();
           this.sink = undefined;

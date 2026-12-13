@@ -66,7 +66,12 @@
             </div>
           </div>
           <div class="numeric">
-            <label for="rate">Sample rate</label>
+            <div class="rate-labels">
+              <label for="rate">Sample rate</label>
+              <label class="interp-label" title="Output interpolation: checked = Linear, unchecked = Hold">
+                <input id="output-interp" type="checkbox" aria-label="Output interpolation" checked>Interp
+              </label>
+            </div>
             <div class="numeric-editor">
               <input id="rate" class="numeric-field" type="text" inputmode="numeric" value="32000" autocomplete="off">
               <div class="steppers">

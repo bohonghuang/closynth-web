@@ -136,6 +136,9 @@ h2 { font-size: 1rem; color: var(--accent); }
 .numeric, .setting-select { display: inline-flex; align-items: center; gap: .25rem; }
 .numeric label, .setting-select { font-size: .82rem; color: var(--dim); }
 .setting-select select { font-size: 1rem; }
+.rate-labels { display: grid; line-height: 1; gap: .15rem; }
+.numeric .interp-label { display: flex; align-items: center; gap: .2rem; font-size: .68rem; }
+.interp-label input { margin: 0; min-block-size: 0; inline-size: .75rem; block-size: .75rem; }
 .numeric-editor { display: flex; }
 .numeric-field { display: grid; place-items: center; font-variant-numeric: tabular-nums; text-align: center; inline-size: 4.1rem; padding-inline: .2rem; }
 .numeric-editor .numeric-field { border-start-end-radius: 0; border-end-end-radius: 0; }
