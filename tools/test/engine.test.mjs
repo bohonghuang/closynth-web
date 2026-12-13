@@ -29,7 +29,7 @@ function compressedSampleRom() {
   return image.buffer;
 }
 
-function waveformRom(length, loop) {
+function waveformRom(length, loop, levels = [192, 64]) {
   const image = new Uint8Array(0x711 + length);
   image.set(new Uint8Array(compressedSampleRom()));
   const view = new DataView(image.buffer);
@@ -38,7 +38,7 @@ function waveformRom(length, loop) {
   view.setUint32(0x704, 16000 * 1024, true);
   view.setUint32(0x70c, length, true);
   image.set([255, 255, 255, 240], 0x108);
-  for (let i = 0; i < length; i++) image[0x710 + i] = i % 32 < 16 ? 192 : 64;
+  for (let i = 0; i < length; i++) image[0x710 + i] = levels[i % 32 < 16 ? 0 : 1];
   return image.buffer;
 }
 
@@ -55,9 +55,9 @@ function readTraces(player, mode, width = 552) {
   return traces;
 }
 
-function waveformPlayer(keys, length, loop, options = settings) {
+function waveformPlayer(keys, length, loop, options = settings, levels) {
   const player = engine();
-  const { frameSize } = player.openFile('scope.gba', waveformRom(length, loop), options);
+  const { frameSize } = player.openFile('scope.gba', waveformRom(length, loop, levels), options);
   const pcm = new Float32Array(frameSize * 2);
   player.jumpTrack(0, 0, true);
   for (const key of keys) assert.equal(player.noteOn(0, key, 1), true);
@@ -95,6 +95,22 @@ test('triggered channel and voice scopes isolate notes without changing stereo p
     assert.deepEqual(muted.map(({ voice }) => voice), expectedVoices);
     assert.ok(muted.every(({ samples }) => samples.some(sample => sample !== 0)));
     assert.ok(pcm.every(sample => sample === 0));
+  }
+});
+
+test('channel and voice scopes align waveforms that never cross zero', () => {
+  for (const mode of [1, 2]) {
+    for (const [levels, sign] of [[[48, 64], 1], [[192, 208], -1]]) {
+      const { player, pcm } = waveformPlayer([60], 64, true, { ...settings, fps: 240 }, levels);
+      for (let i = 0; i < 24; i++) player.renderInto(pcm, true, true, mode);
+      for (let i = 0; i < 8; i++) {
+        player.renderInto(pcm, true, true, mode);
+        const [{ samples }] = readTraces(player, mode);
+        assert.ok(samples.every(sample => sample * sign > 0));
+        const low = Math.min(...samples), high = Math.max(...samples);
+        assert.ok(samples[0] > (low + high) / 2, 'starts on the high side of the rising edge');
+      }
+    }
   }
 });
 

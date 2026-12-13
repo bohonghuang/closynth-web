@@ -5,7 +5,6 @@
 (defconstant +source-scope+ 3)
 (defconstant +intrinsic-scope+ 4)
 
-(defparameter *scope-trigger-level* 0.0)
 (defparameter *scope-trigger-edge* :rising)
 
 (deftype samples () '(simple-array single-float (*)))
@@ -127,16 +126,24 @@
          (mask (1- (length data)))
          (latest (- (scope-trace-head trace) count))
          (earliest (- (scope-trace-head trace) (scope-trace-count trace)))
-         (level (float *scope-trigger-level* 1.0))
+         (head (scope-trace-head trace))
+         (lo (aref data (logand latest mask)))
+         (hi lo)
          (rising (ecase *scope-trigger-edge* (:rising t) (:falling nil))))
-    (declare (type fixnum mask latest earliest) (type single-float level))
-    ;; Prefer the newest edge with enough post-trigger history for the whole view.
-    (loop for i of-type fixnum downfrom latest above earliest
-          for after of-type single-float = (aref data (logand i mask))
-          for before of-type single-float = (aref data (logand (1- i) mask))
-          when (if rising (and (< before level) (>= after level))
-                          (and (> before level) (<= after level))) return i
-          finally (return latest))))
+    (declare (type fixnum mask latest earliest head) (type single-float lo hi))
+    ;; Measure the newest display window, including any DC offset.
+    (loop for i of-type fixnum from (1+ latest) below head
+          for sample of-type single-float = (aref data (logand i mask)) do
+            (setf lo (min lo sample) hi (max hi sample)))
+    (when (= lo hi) (return-from scope-trigger-start latest))
+    (let ((level (+ (* 0.5 lo) (* 0.5 hi))))
+      ;; Prefer the newest edge with enough post-trigger history for the whole view.
+      (loop for i of-type fixnum downfrom latest above earliest
+            for after of-type single-float = (aref data (logand i mask))
+            for before of-type single-float = (aref data (logand (1- i) mask))
+            when (if rising (and (< before level) (>= after level))
+                            (and (> before level) (<= after level))) return i
+            finally (return latest)))))
 
 (defvar *preview-depth* nil)
 (defvar *preview-fetch-buffers* (make-array 0 :adjustable t :fill-pointer 0))
