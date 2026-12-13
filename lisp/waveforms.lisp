@@ -17,6 +17,7 @@
   (make-array 2 :element-type 'samples :initial-contents (list (sample-buffer 0) (sample-buffer 0))))
 
 (defvar *scope-stereo* (stereo-scratch))
+(defvar *muted-voice-scope-stereo* (stereo-scratch))
 (defvar *scope-mode* 0)
 (defvar *scope-block* 0)
 (defvar *scope-capacity* 0)
@@ -79,13 +80,20 @@
           (scope-trace-head trace) (logand (+ head count) (1- capacity))
           (scope-trace-count trace) (min capacity (+ (scope-trace-count trace) count)))))
 
-;; A vector specializer adds to, rather than replaces, the CLI's mute/solo method.
+;; Intercept the CLI mute/solo filter only for isolated scope renders.
 (defmethod channel-render :around ((channel channel) (buffers vector) start end)
-  (if (and (= *scope-mode* +channel-scope+) (plusp (length (channel-voices channel))))
-      (let ((scratch (clear-stereo *scope-stereo* start end)))
-        (multiple-value-prog1 (call-next-method channel scratch start end)
-          (capture-scope channel scratch start end)
-          (mix-stereo scratch buffers start end)))
+  (if (and (plusp *scope-mode*) (plusp (length (channel-voices channel))))
+      (let* ((channel-p (= *scope-mode* +channel-scope+))
+             (disabled closynth-cli:*disabled-channels*)
+             (muted (and disabled (plusp (hash-table-count disabled))
+                         (gethash (position channel (player-channels closynth-cli:*player*)) disabled))))
+        (if (or channel-p muted)
+            (let ((scratch (clear-stereo (if channel-p *scope-stereo* *muted-voice-scope-stereo*) start end))
+                  (closynth-cli:*disabled-channels* nil))
+              (multiple-value-prog1 (call-next-method channel scratch start end)
+                (when channel-p (capture-scope channel scratch start end))
+                (unless muted (mix-stereo scratch buffers start end))))
+            (call-next-method)))
       (call-next-method)))
 
 (defmethod voice-render :around ((voice voice) buffers start end)
@@ -220,8 +228,7 @@
     (when (and source-p (> width (length *preview-left*)))
       (setf *preview-left* (sample-buffer width) *preview-right* (sample-buffer width)))
     (loop for channel across channels for index from 0
-          when (and channel (closynth::channel-valid-p channel)
-                    (or source-p (not (gethash index closynth-cli:*disabled-channels*)))) do
+          when (and channel (closynth::channel-valid-p channel)) do
             (if channel-p
                 (pack-scope channel index 0)
                 (loop for voice across (channel-voices channel) for ordinal from 0 do

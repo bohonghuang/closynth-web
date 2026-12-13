@@ -88,10 +88,14 @@ test('triggered channel and voice scopes isolate notes without changing stereo p
     assert.ok(trace[0] > 0 && trace.some(sample => sample < 0), 'starts on the rising edge');
     near(trace, render([key], 2).traces[0].samples);
   }
-  voices.player.setChannel('mute', 0);
-  voices.player.renderInto(voices.pcm, true, true, 2);
-  assert.deepEqual(readTraces(voices.player, 2), []);
-  assert.ok(voices.pcm.every(sample => sample === 0));
+  for (const [mode, { player, pcm }, expectedVoices] of [[1, channel, [0]], [2, voices, [0, 1]]]) {
+    player.setChannel('mute', 0);
+    for (let i = 0; i < 30; i++) player.renderInto(pcm, true, true, mode);
+    const muted = readTraces(player, mode);
+    assert.deepEqual(muted.map(({ voice }) => voice), expectedVoices);
+    assert.ok(muted.every(({ samples }) => samples.some(sample => sample !== 0)));
+    assert.ok(pcm.every(sample => sample === 0));
+  }
 });
 
 test('source and intrinsic start at zero, return only available samples, and leave playback unchanged', () => {

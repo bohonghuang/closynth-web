@@ -48,8 +48,9 @@ function span(className: string, label = ''): HTMLSpanElement {
 }
 
 const voiceHues = [0, 32, 58, 122, 188, 223, 279];
-const voiceColors = [75, 60, 43].flatMap(light => voiceHues.map(hue => `hsl(${hue} 100% ${light}%)`));
-voiceColors[0] = '#ff7f7f';
+const voiceColors = [0xbf, 0x7f, 0x3f, 0].flatMap(low => voiceHues.map(hue =>
+  hue === 0 ? `rgb(255 ${low} ${low})` : `hsl(${hue} 100% ${(255 + low) / 5.1}%)`,
+));
 const float32Epsilon = 2 ** -23;
 
 class ChannelCanvas {
@@ -428,6 +429,7 @@ export class Panels {
   private waveformWidth = 0;
   private waveform?: WaveformMode;
   private waveformFrame?: WaveformFrame;
+  private readonly traceOffsets: number[] = [];
   private busy = false;
 
   constructor(private readonly actions: Actions) {
@@ -464,16 +466,20 @@ export class Panels {
     this.waveformFrame = frame;
     const data = frame.traces;
     const source = frame.mode === 'source' || frame.mode === 'intrinsic';
-    let row = 0;
-    for (let offset = 0; offset < data.length;) {
-      const channel = data[offset++];
-      const voice = data[offset++];
-      const count = data[offset++];
-      while (row < this.channels.length && this.channels[row].index < channel) row++;
+    const offsets = this.traceOffsets;
+    let traces = 0;
+    for (let offset = 0; offset < data.length; offset += 3 + data[offset + 2]) offsets[traces++] = offset;
+    // Records arrive in ascending channel and voice order. Paint voice 0 last.
+    let row = this.channels.length - 1;
+    while (traces > 0) {
+      const offset = offsets[--traces];
+      const channel = data[offset];
+      const voice = data[offset + 1];
+      const count = data[offset + 2];
+      while (row >= 0 && this.channels[row].index > channel) row--;
       if (this.channels[row]?.index === channel) {
-        this.channels[row].visualizer.drawTrace(data, offset, count, source ? frame.width : count, voice, !source);
+        this.channels[row].visualizer.drawTrace(data, offset + 3, count, source ? frame.width : count, voice, !source);
       }
-      offset += count;
     }
   }
 
