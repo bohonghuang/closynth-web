@@ -250,7 +250,6 @@ class ChannelRow {
   readonly node = document.createElement('li');
   readonly piano: PianoCanvas;
   readonly waveform: WaveformCanvas;
-  private readonly display = document.createElement('div');
   private layout?: VisualizerLayout;
   private readonly pick: HTMLButtonElement;
   private readonly voices = span('channel-extra');
@@ -264,13 +263,12 @@ class ChannelRow {
     this.node.className = 'channel-line';
     this.piano = new PianoCanvas(index, note => actions.piano(index, note));
     this.waveform = new WaveformCanvas(index);
-    this.display.className = 'channel-display';
     this.pick = button(label, 'channel-pick channel-number', () => actions.channel('mute', index));
     secondaryAction(this.pick, () => actions.channel('solo', index));
     this.pick.setAttribute('aria-label', `Mute channel ${index}`);
     this.pick.title = `Channel ${index} · click to mute · right-click, hold, or Shift+Enter to solo`;
     pressed(this.pick, false);
-    this.node.append(this.pick, this.display, this.voices);
+    this.node.append(this.pick, this.voices);
   }
 
   setVisualizer(layout: VisualizerLayout, mode: WaveformMode | undefined): void {
@@ -278,12 +276,14 @@ class ChannelRow {
     if (layout === this.layout) return;
     this.layout = layout;
     const split = layout === 'split';
-    this.display.classList.toggle('is-split', split);
-    if (layout === 'waveform' || layout === 'off') this.piano.release();
+    if (split || layout === 'piano') this.voices.before(this.piano.canvas);
+    else {
+      this.piano.release();
+      this.piano.canvas.remove();
+    }
     this.piano.setSplit(split);
-    if (split) this.display.replaceChildren(this.piano.canvas, this.waveform.canvas);
-    else if (layout === 'off') this.display.replaceChildren();
-    else this.display.replaceChildren(layout === 'piano' ? this.piano.canvas : this.waveform.canvas);
+    if (mode) this.voices.before(this.waveform.canvas);
+    else this.waveform.canvas.remove();
   }
 
   setFields(count: number): void {
@@ -463,12 +463,13 @@ function reconcile<T extends Row>(root: HTMLElement, rows: readonly T[], states:
   return result;
 }
 
-const visualizerLabels = { piano: 'Keyboard', waveform: 'Oscilloscope', split: 'Piano + Oscilloscope', off: '' };
-type VisualizerLayout = keyof typeof visualizerLabels;
+type VisualizerLayout = 'piano' | 'waveform' | 'split' | 'off';
 
 export class Panels {
   private readonly channelList = element('channels');
   private readonly channelFields = element('channel-fields');
+  private readonly pianoHeader = span('channel-extra visualizer-header', 'Piano');
+  private readonly waveformHeader = span('channel-extra visualizer-header', 'Oscilloscope');
   private readonly channelsEmpty = element('channels-empty');
   private readonly trackList = element('tracks');
   private readonly tracksEmpty = element('tracks-empty');
@@ -515,8 +516,10 @@ export class Panels {
     const layout = piano ? (mode ? 'split' : 'piano') : (mode ? 'waveform' : 'off');
     this.layout = layout;
     this.channelScroll.classList.toggle('show-slots', layout === 'off');
+    this.channelScroll.classList.toggle('split-visualizers', layout === 'split');
     this.waveform = mode;
-    this.channelFields.children[1]?.replaceChildren(visualizerLabels[this.layout]);
+    this.pianoHeader.hidden = !piano;
+    this.waveformHeader.hidden = !mode;
     for (const row of this.channels) row.setVisualizer(layout, mode);
   }
 
@@ -552,12 +555,13 @@ export class Panels {
     showText(this.bpm, String(snapshot.bpm));
     showText(this.liveVoices, String(snapshot.liveVoices));
 
-    if (this.fields.length !== snapshot.channelFields.length ||
+    if (!this.channelFields.firstChild || this.fields.length !== snapshot.channelFields.length ||
         this.fields.some((field, i) => field !== snapshot.channelFields[i])) {
       this.fields = snapshot.channelFields;
       this.channelScroll.style.setProperty('--field-columns', this.fields.map(field => `max(4rem, ${field.length + 1}ch)`).join(' '));
-      this.channelFields.replaceChildren(span('channel-extra', 'Chn.'), span('channel-extra', visualizerLabels[this.layout]),
-        span('channel-extra', 'Voices'), ...this.fields.map((field) => span('channel-extra', field)));
+      this.waveformHeader.hidden = !this.waveform;
+      this.channelFields.replaceChildren(span('channel-extra', 'Chn.'), this.pianoHeader, this.waveformHeader,
+        span('channel-extra', 'Voices'), ...this.fields.map(field => span('channel-extra', field.charAt(0).toUpperCase() + field.slice(1))));
       for (const row of this.channels) row.setFields(this.fields.length);
     }
     if (!sameOrder(this.channels, snapshot.channels)) {

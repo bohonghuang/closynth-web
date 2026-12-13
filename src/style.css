@@ -173,14 +173,13 @@ h2 { font-size: 1rem; color: var(--accent); }
 .songs { display: grid; gap: .2rem; padding: .25rem .5rem .5rem; }
 .song { background: transparent; inline-size: 100%; text-align: left; border-color: transparent; }
 .song[aria-current="true"] { background: #442b65; color: #f4e7ff; border-color: var(--accent); }
-.channel-scroll { min-inline-size: 0; }
-.channel-line { --button-size: 44px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .4rem; align-items: center; padding: .3rem .6rem; }
+.channel-scroll { --visualizer-columns: minmax(0, 1fr); min-inline-size: 0; }
+.channel-scroll.split-visualizers { --visualizer-columns: repeat(2, minmax(0, 1fr)); }
+.channel-line { --button-size: 44px; display: grid; grid-template-columns: auto var(--visualizer-columns); gap: .4rem; align-items: center; padding: .3rem .6rem; }
 .channel-line + .channel-line { border-top: 1px solid #2f2841; }
 .channel-line .channel-number { color: var(--active); white-space: nowrap; font: .82rem var(--mono); inline-size: var(--button-size); block-size: var(--button-size); min-block-size: 0; padding: 0; touch-action: manipulation; }
 .channel-line.is-muted .channel-number { color: var(--danger); }
 .channel-line.is-solo .channel-number { border-color: var(--active); }
-.channel-display { min-inline-size: 0; }
-.channel-display.is-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .channel-visualizer { display: block; inline-size: 100%; min-inline-size: 0; block-size: calc(var(--button-size) - 2px); }
 .channel-visualizer.piano { touch-action: none; cursor: pointer; }
 .channel-visualizer.waveform { pointer-events: none; background: #191526 linear-gradient(#3c344d, #3c344d) center / 100% 1px no-repeat; }
@@ -190,10 +189,9 @@ h2 { font-size: 1rem; color: var(--accent); }
   grid-template-columns: var(--button-size) 2.8rem var(--field-columns,);
   inline-size: max-content; min-inline-size: 100%;
 }
-.show-slots .channel-display, .show-slots .channel-fields > :nth-child(2) { display: none; }
 .show-slots .channel-extra { display: inline-block; white-space: nowrap; }
 .show-slots .channel-fields:not([hidden]) { display: grid; color: var(--dim); }
-.show-slots .channel-line > .channel-extra:nth-child(n+3) { text-align: end; }
+.show-slots .channel-line > .channel-extra:not(:first-child) { text-align: end; }
 .track-scroll { min-inline-size: 0; }
 .track-list { display: grid; gap: .4rem; padding: .45rem; min-inline-size: 0; }
 .track-list:empty { display: none; }
@@ -247,12 +245,15 @@ h2 { font-size: 1rem; color: var(--accent); }
   .channel-scroll, .track-scroll { flex: 1; min-block-size: 0; }
   .channel-scroll { overflow: auto; }
   .track-scroll { overflow: auto hidden; }
-  .channel-line { --button-size: 32px; grid-template-columns: var(--button-size) 34.5rem 2.8rem var(--field-columns,); inline-size: max-content; min-inline-size: 100%; font: .75rem var(--mono); }
+  .channel-scroll { --visualizer-columns: 34.5rem; }
+  .channel-scroll.split-visualizers { --visualizer-columns: repeat(2, 17.05rem); }
+  .channel-line { --button-size: 32px; grid-template-columns: var(--button-size) var(--visualizer-columns) 2.8rem var(--field-columns,); inline-size: max-content; min-inline-size: 100%; font: .75rem var(--mono); }
   .channel-scroll .channel-list { inline-size: max-content; min-inline-size: 100%; }
   .channel-extra { display: inline-block; white-space: nowrap; }
   .channel-fields:not([hidden]) { display: grid; position: sticky; inset-block-start: 0; z-index: 1; color: var(--dim); background: var(--layer); border-bottom: 1px solid var(--edge); }
-  .channel-line > .channel-extra:nth-child(n+3) { text-align: end; }
+  .channel-line > .channel-extra:not(:first-child) { text-align: end; }
   .channel-fields > :first-child { text-align: center; }
+  .channel-fields > .channel-extra.visualizer-header { text-align: start; }
   .track-list { display: flex; inline-size: max-content; block-size: 100%; }
   .track-card { flex: none; inline-size: calc(var(--track-width, 16ch) + 2rem); font-family: var(--mono); }
   .track-heading button { min-block-size: 28px; min-inline-size: 28px; }
