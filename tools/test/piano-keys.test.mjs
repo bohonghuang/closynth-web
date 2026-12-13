@@ -23,11 +23,12 @@ test('split keyboard fits the full chord, preferring medium when ranges overlap 
     return words;
   };
   for (const [notes, extra, first, last] of [
-    [[], undefined, 36, 95], [[0, 59], undefined, 0, 59], [[60, 127], undefined, 60, 127],
+    [[], undefined, 36, 95], [[0, 59], undefined, 0, 59], [[60, 119], undefined, 60, 119],
     [[36, 59], undefined, 36, 95], [[60, 95], undefined, 36, 95], [[0, 127], undefined, 36, 95],
-    [[64], 127, 60, 127], [[31, 32], undefined, 0, 59],
+    [[64], 119, 60, 119], [[120], undefined, 36, 95], [[31, 32], undefined, 0, 59],
   ]) {
     const window = pianoWindow(keys(...notes), extra);
+    assert.equal(window.whites, 35);
     assert.equal(pianoKey(0, .25, window), first);
     assert.equal(pianoKey(1, .25, window), first + 1);
     assert.equal(pianoKey(window.whites - .01, .75, window), last);

@@ -19,9 +19,10 @@ function windowOf(first: number, end: number) {
 }
 
 export const fullPiano = windowOf(0, 128);
-export const mediumPiano = windowOf(36, 96);
-const lowPiano = windowOf(0, 60);
-const highPiano = windowOf(60, 128);
+const splitKeys = 5 * 12;
+const mediumPiano = windowOf(36, 36 + splitKeys);
+const lowPiano = windowOf(0, splitKeys);
+const highPiano = windowOf(60, 60 + splitKeys);
 const splitWindows = [mediumPiano, lowPiano, highPiano];
 
 export function pianoWindow(keys: readonly number[], extra?: number) {
