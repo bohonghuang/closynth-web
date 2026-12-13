@@ -8,7 +8,7 @@ export interface Settings {
   sampleRate: number;
   fps: number;
   resampler: string;
-  visualizer: 'piano' | 'waveform';
+  visualizer: 'piano' | 'waveform' | 'split';
   waveform: WaveformMode;
 }
 
@@ -17,7 +17,7 @@ export const defaults: Readonly<Settings> = {
 };
 
 export function activeWaveform(settings: Settings): WaveformMode | undefined {
-  return settings.visualizer === 'waveform' ? settings.waveform : undefined;
+  return settings.visualizer === 'piano' ? undefined : settings.waveform;
 }
 
 export interface WaveformFrame {

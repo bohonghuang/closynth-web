@@ -13,12 +13,39 @@ export const pianoKeys = Array.from({ length: 128 }, (_, key) => {
 });
 export const whites = whiteKeys.length;
 
-export function pianoKey(x: number, y: number) {
-  if (x < 0 || x >= whites || y < 0 || y >= 1) return null;
+function windowOf(first: number, end: number) {
+  const left = pianoKeys[first].x;
+  return { first, end, left, whites: (pianoKeys[end]?.x ?? whites) - left };
+}
+
+export const fullPiano = windowOf(0, 128);
+export const mediumPiano = windowOf(36, 96);
+const lowPiano = windowOf(0, 60);
+const highPiano = windowOf(60, 128);
+const splitWindows = [mediumPiano, lowPiano, highPiano];
+
+export function pianoWindow(keys: readonly number[], extra?: number) {
+  let first = extra ?? 128, last = extra ?? -1;
+  for (let word = 0; word < keys.length; word++) {
+    const bits = keys[word];
+    if (!bits) continue;
+    first = Math.min(first, word * 32 + 31 - Math.clz32(bits & -bits));
+    last = Math.max(last, word * 32 + 31 - Math.clz32(bits));
+  }
+  for (const window of splitWindows) {
+    if (first >= window.first && last < window.end) return window;
+  }
+  return mediumPiano;
+}
+
+export function pianoKey(x: number, y: number, window = fullPiano) {
+  if (x < 0 || x >= window.whites || y < 0 || y >= 1) return null;
+  x += window.left;
   const left = Math.floor(x);
   if (y < blackHeightRatio) {
     const center = Math.round(x);
-    if (Math.abs(x - center) < blackHalf && blackKeys[center] !== undefined) return blackKeys[center];
+    const black = blackKeys[center];
+    if (Math.abs(x - center) < blackHalf && black >= window.first && black < window.end) return black;
   }
   return whiteKeys[left];
 }

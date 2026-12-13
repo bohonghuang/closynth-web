@@ -156,6 +156,8 @@ h2 { font-size: 1rem; color: var(--accent); }
 .channel-line .channel-number { color: var(--active); white-space: nowrap; font: .82rem var(--mono); inline-size: var(--button-size); block-size: var(--button-size); min-block-size: 0; padding: 0; touch-action: manipulation; }
 .channel-line.is-muted .channel-number { color: var(--danger); }
 .channel-line.is-solo .channel-number { border-color: var(--active); }
+.channel-display { min-inline-size: 0; }
+.channel-display.is-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .channel-visualizer { display: block; inline-size: 100%; min-inline-size: 0; block-size: calc(var(--button-size) - 2px); }
 .channel-visualizer.piano { touch-action: none; cursor: pointer; }
 .channel-visualizer.waveform { pointer-events: none; background: #191526 linear-gradient(#3c344d, #3c344d) center / 100% 1px no-repeat; }

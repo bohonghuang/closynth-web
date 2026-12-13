@@ -85,6 +85,6 @@ export class SettingsControls {
     this.resampler.value = settings.resampler;
     this.visualizer.value = settings.visualizer;
     this.waveform.value = settings.waveform;
-    this.waveform.disabled = this.waveformOptions.hidden = settings.visualizer !== 'waveform';
+    this.waveform.disabled = this.waveformOptions.hidden = settings.visualizer === 'piano';
   }
 }

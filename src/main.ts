@@ -269,9 +269,9 @@ function workerMessage(message: WorkerMessage) {
     return;
   }
   const mode = activeWaveform(message.settings);
-  if (mode !== activeWaveform(state.settings)) {
-    timeline.reset();
-    panels.setVisualizer(mode);
+  if (mode !== activeWaveform(state.settings)) timeline.reset();
+  if (mode !== activeWaveform(state.settings) || message.settings.visualizer !== state.settings.visualizer) {
+    panels.setVisualizer(message.settings.visualizer, mode);
   }
   state = message;
   if (message.audio === 'detach') {
@@ -329,7 +329,7 @@ async function openFile(file: File, soundFont?: File) {
   panels.clear();
   playlist.setSongs([]);
   state = { phase: 'STOP', ended: false, draining: false, selected: 0, settings: { ...defaults } };
-  panels.setVisualizer(undefined);
+  panels.setVisualizer('piano', undefined);
   controls.apply(state.settings, true);
   controls.setOptions([defaults.resampler]);
   const id = ++requestId;
