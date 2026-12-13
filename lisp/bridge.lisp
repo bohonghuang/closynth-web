@@ -1,5 +1,3 @@
-(defpackage #:closynth-web
-  (:use #:cl #:closynth))
 (in-package #:closynth-web)
 
 (defstruct settings rate fps speed resampler)
@@ -185,6 +183,7 @@
           (session-channel-fields session) #()
           (session-column-chars session) 16)
     (clrhash (session-disabled session))
+    (reset-scope)
     (refresh-tracks session)))
 
 (defun open-file (name bytes settings &optional sound-font)
@@ -246,6 +245,7 @@
                 (pcm-source-sample-start storage) 0 (pcm-source-sample-end storage) size))
         (setf (session-left session) left (session-right session) right
               (session-frame-size session) size)))
+    (unless (= rate (settings-rate (session-settings session))) (reset-scope))
     (setf (session-settings session) new)
     size))
 
@@ -391,11 +391,15 @@
                "channelFields" (session-channel-fields session) "channels" channels
                "tracks" (coerce (nreverse tracks) 'vector))))
 
-(defun render-into (pcm synth &optional keep-alive)
+(defun waveforms (mode width)
+  (with-live-settings (*session*)
+    (pack-waveforms (session-player *session*) mode width)))
+
+(defun render-into (pcm synth &optional keep-alive (capture 0))
   (let* ((session *session*) (player (session-player session)))
     (with-live-settings (session synth)
       (player-tick player)
-      (player-render player)
+      (render-with-scope player capture)
       (refresh-tracks session)
       (let ((left (session-left session)) (right (session-right session)))
         (loop for i below (session-frame-size session) for j from 0 by 2 do
@@ -419,3 +423,4 @@
 (js:export "eventErrorMessages" #'event-error-messages)
 (js:export "clearEventErrors" #'clear-event-errors)
 (js:export "renderInto" #'render-into)
+(js:export "waveforms" #'waveforms)

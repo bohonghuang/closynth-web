@@ -1,7 +1,8 @@
 /// <reference lib="webworker" />
 import { AudioEpoch } from './audio-clock.ts';
 import { stagePianoNote, type PendingPianoNotes } from './piano-input.ts';
-import { defaults, reason, type Engine, type OpenResult, type Request, type State, type WorkerMessage } from './protocol.ts';
+import { activeWaveform, defaults, reason, waveformModes,
+  type Engine, type OpenResult, type Request, type State, type WorkerMessage } from './protocol.ts';
 import { VisualGrid } from './visual-clock.ts';
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
@@ -9,6 +10,7 @@ let sessionId: number;
 let engine: Engine;
 const catalogs = new Map<number, string[]>();
 let frameSize = 0;
+let waveformWidth = 0;
 let state: State = { phase: 'STOP', ended: false, draining: false, selected: 0, settings: { ...defaults } };
 let audioEpoch: AudioEpoch | undefined;
 let visualGrid: VisualGrid | undefined;
@@ -91,7 +93,7 @@ function attach(request: Extract<Request, { type: 'attachAudio' }>) {
   lastEpoch = epoch;
   const grid = visualGrid = new VisualGrid(state.settings.sampleRate, state.settings.fps);
   audioEpoch = new AudioEpoch(port, frameSize, state.settings.fps, state.settings.sampleRate, deviceRate, {
-    render: pcm => {
+    render: (pcm, expired) => {
       for (const [channel, note] of pianoNotes) {
         if (note?.release) pianoNotes.set(channel, null);
         else pianoNotes.delete(channel);
@@ -99,12 +101,21 @@ function attach(request: Extract<Request, { type: 'attachAudio' }>) {
         if (key !== undefined) { engine.noteOff(channel, key); heldKeys.delete(channel); }
         if (note && engine.noteOn(channel, note.key, note.velocity)) heldKeys.set(channel, note.key);
       }
-      return engine.renderInto(pcm, state.phase === 'SYNTH', heldKeys.size !== 0 || pianoNotes.size !== 0);
+      const mode = activeWaveform(state.settings);
+      const capture = !expired && (mode === 'channel' || mode === 'voice') ? waveformModes[mode] : 0;
+      return engine.renderInto(pcm, state.phase === 'SYNTH', heldKeys.size !== 0 || pianoNotes.size !== 0, capture);
     },
     slice: (start, end, expired) => {
       if (grid.coversTick(end) && !expired) {
         publishEventErrors();
-        post({ type: 'snapshot', sessionId, epoch, frame: start, snapshot: captureSnapshot() });
+        const snapshot = captureSnapshot();
+        const mode = activeWaveform(state.settings);
+        const message = { type: 'snapshot', sessionId, epoch, frame: start, snapshot } as const;
+        if (mode && waveformWidth) {
+          const traces = engine.waveforms(waveformModes[mode], waveformWidth);
+          snapshot.waveform = { mode, width: waveformWidth, traces };
+          scope.postMessage(message, [traces.buffer]);
+        } else post(message);
       }
     },
     health: (sourceFrame, underrunFrames, peak) => post({ type: 'health', sessionId, epoch, sourceFrame, underrunFrames, peak }),
@@ -188,6 +199,9 @@ function control(request: Exclude<Request, { type: 'open' }>) {
       capture = !live();
       break;
     }
+    case 'waveformWidth':
+      waveformWidth = request.width;
+      return;
     case 'setChannel':
       engine.setChannel(request.action, request.index);
       capture = !live();

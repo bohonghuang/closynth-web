@@ -29,6 +29,89 @@ function compressedSampleRom() {
   return image.buffer;
 }
 
+function waveformRom(length, loop) {
+  const image = new Uint8Array(0x711 + length);
+  image.set(new Uint8Array(compressedSampleRom()));
+  const view = new DataView(image.buffer);
+  image[0x700] = 0;
+  image[0x703] = loop ? 0x40 : 0;
+  view.setUint32(0x704, 16000 * 1024, true);
+  view.setUint32(0x70c, length, true);
+  image.set([255, 255, 255, 240], 0x108);
+  for (let i = 0; i < length; i++) image[0x710 + i] = i % 32 < 16 ? 192 : 64;
+  return image.buffer;
+}
+
+function readTraces(player, mode, width = 552) {
+  const packet = player.waveforms(mode, width);
+  const traces = [];
+  for (let i = 0; i < packet.length;) {
+    const channel = packet[i++], voice = packet[i++], count = packet[i++];
+    assert.ok(count > 0 && i + count <= packet.length);
+    const samples = packet.subarray(i, i += count);
+    assert.ok(samples.every(Number.isFinite));
+    traces.push({ channel, voice, samples });
+  }
+  return traces;
+}
+
+function waveformPlayer(keys, length, loop, options = settings) {
+  const player = engine();
+  const { frameSize } = player.openFile('scope.gba', waveformRom(length, loop), options);
+  const pcm = new Float32Array(frameSize * 2);
+  player.jumpTrack(0, 0, true);
+  for (const key of keys) assert.equal(player.noteOn(0, key, 1), true);
+  return { player, pcm };
+}
+
+function near(actual, expected) {
+  assert.equal(actual.length, expected.length);
+  for (let i = 0; i < actual.length; i++) assert.ok(Math.abs(actual[i] - expected[i]) < 1e-6, `sample ${i}`);
+}
+
+test('triggered channel and voice scopes isolate notes without changing stereo playback', () => {
+  function render(keys, mode) {
+    const { player, pcm } = waveformPlayer(keys, 64, true, { ...settings, fps: 240 });
+    for (let i = 0; i < 30; i++) player.renderInto(pcm, true, true, mode);
+    return { player, pcm, traces: mode ? readTraces(player, mode) : [] };
+  }
+  const baseline = render([60, 72], 0);
+  const channel = render([60, 72], 1);
+  const voices = render([60, 72], 2);
+  near(channel.pcm, baseline.pcm);
+  near(voices.pcm, baseline.pcm);
+  assert.deepEqual(channel.traces.map(({ channel, voice }) => [channel, voice]), [[0, 0]]);
+  assert.deepEqual(voices.traces.map(({ channel, voice }) => [channel, voice]), [[0, 0], [0, 1]]);
+  for (const [i, key] of [60, 72].entries()) {
+    const trace = voices.traces[i].samples;
+    assert.equal(trace.length, 400, 'the trigger window spans several 240 FPS render blocks');
+    assert.ok(trace[0] > 0 && trace.some(sample => sample < 0), 'starts on the rising edge');
+    near(trace, render([key], 2).traces[0].samples);
+  }
+  voices.player.setChannel('mute', 0);
+  voices.player.renderInto(voices.pcm, true, true, 2);
+  assert.deepEqual(readTraces(voices.player, 2), []);
+  assert.ok(voices.pcm.every(sample => sample === 0));
+});
+
+test('source and intrinsic start at zero, return only available samples, and leave playback unchanged', () => {
+  const { player, pcm } = waveformPlayer([60], 300, false);
+  const baseline = waveformPlayer([60], 300, false);
+  player.renderInto(pcm, true, true);
+  baseline.player.renderInto(baseline.pcm, true, true);
+  const [source] = readTraces(player, 3, 1200);
+  const [intrinsic] = readTraces(player, 4, 1200);
+  assert.equal(intrinsic.samples.length, 300);
+  assert.ok(source.samples.length > 300 && source.samples.length < 1200);
+  assert.deepEqual(Array.from(intrinsic.samples.slice(14, 18)), [-0.5, -0.5, 0.5, 0.5]);
+  assert.deepEqual(readTraces(player, 3, 1199)[0].samples, source.samples);
+  assert.deepEqual(readTraces(player, 4, 17)[0].samples, intrinsic.samples.slice(0, 17));
+  player.renderInto(pcm, true, true);
+  baseline.player.renderInto(baseline.pcm, true, true);
+  near(pcm, baseline.pcm);
+  assert.deepEqual(readTraces(player, 3), []);
+});
+
 for (const [env, name, song] of [
   ['SDAT', 'swan_sound_data.sdat', 'BGM_VS_NORAPOKE'],
   ['BCSAR', 'mset.bcsar', 'BGM_CTR_MSET'],

@@ -66,7 +66,21 @@
               </div>
             </div>
           </div>
-          <label class="resampler">Resampler <select id="resampler"><option value="nearest">NEAREST</option></select></label>
+          <label class="setting-select">Resampler <select id="resampler"><option value="nearest">NEAREST</option></select></label>
+          <label class="setting-select">Visualizer <select id="visualizer">
+            <option value="piano">Piano</option>
+            <option value="waveform">Waveform</option>
+          </select></label>
+          <label class="setting-select" id="waveform-options" hidden>Waveform <select id="waveform-mode" disabled>
+            <optgroup label="Rendered audio">
+              <option value="channel">Channel</option>
+              <option value="voice">Voice</option>
+            </optgroup>
+            <optgroup label="Voice source">
+              <option value="source">Source</option>
+              <option value="intrinsic">Intrinsic</option>
+            </optgroup>
+          </select></label>
         </fieldset>
       </div>
       <p id="error" role="alert" hidden></p>

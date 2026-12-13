@@ -1,11 +1,31 @@
+export const waveformModes = { channel: 1, voice: 2, source: 3, intrinsic: 4 } as const;
+export type WaveformMode = keyof typeof waveformModes;
+export type WaveformKind = typeof waveformModes[WaveformMode];
+export type CaptureMode = 0 | typeof waveformModes.channel | typeof waveformModes.voice;
+
 export interface Settings {
   speedMilli: number;
   sampleRate: number;
   fps: number;
   resampler: string;
+  visualizer: 'piano' | 'waveform';
+  waveform: WaveformMode;
 }
 
-export const defaults: Readonly<Settings> = { speedMilli: 1000, sampleRate: 32000, fps: 60, resampler: 'nearest' };
+export const defaults: Readonly<Settings> = {
+  speedMilli: 1000, sampleRate: 32000, fps: 60, resampler: 'nearest', visualizer: 'piano', waveform: 'channel',
+};
+
+export function activeWaveform(settings: Settings): WaveformMode | undefined {
+  return settings.visualizer === 'waveform' ? settings.waveform : undefined;
+}
+
+export interface WaveformFrame {
+  mode: WaveformMode;
+  width: number;
+  // Repeated records: channel, voice, sample count, then that many samples.
+  traces: Float32Array<ArrayBuffer>;
+}
 
 export interface OpenResult {
   songs: string[];
@@ -38,6 +58,7 @@ export interface Snapshot {
   channelFields: string[];
   channels: ChannelState[];
   tracks: TrackState[];
+  waveform?: WaveformFrame;
 }
 
 export type ChannelAction = 'mute' | 'solo' | 'invert';
@@ -62,7 +83,8 @@ export interface Engine {
   eventErrorCount(): number;
   eventErrorMessages(start: number): string[];
   clearEventErrors(): void;
-  renderInto(pcm: Float32Array<ArrayBuffer>, synth: boolean, keepAlive?: boolean): boolean;
+  renderInto(pcm: Float32Array<ArrayBuffer>, synth: boolean, keepAlive?: boolean, capture?: CaptureMode): boolean;
+  waveforms(mode: WaveformKind, width: number): Float32Array<ArrayBuffer>;
 }
 
 export type Command =
@@ -70,6 +92,7 @@ export type Command =
   | { type: 'play' | 'pause' | 'synth' }
   | { type: 'selectSong'; index: number }
   | { type: 'configure'; settings: Settings }
+  | { type: 'waveformWidth'; width: number }
   | { type: 'setChannel'; action: ChannelAction; index: number }
   | { type: 'pianoNote'; channel: number; note: PianoNote }
   | { type: 'stepTrack'; index: number; delta: -1 | 1; emit: boolean }

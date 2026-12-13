@@ -3,7 +3,7 @@ import { element } from './dom.ts';
 import { stagePianoNote, type PendingPianoNotes } from './piano-input.ts';
 import { Panels } from './panels.ts';
 import { desktop, Playlist } from './playlist.ts';
-import { defaults, reason, type Command, type Request, type Snapshot, type State, type WorkerMessage } from './protocol.ts';
+import { activeWaveform, defaults, reason, type Command, type Request, type Snapshot, type State, type WorkerMessage } from './protocol.ts';
 import { SettingsControls } from './settings.ts';
 import { VisualTimeline } from './visual-clock.ts';
 import { secondaryAction } from './secondary-action.ts';
@@ -75,7 +75,8 @@ const panels = new Panels({ channel: (action, index) => send({ type: 'setChannel
   step: (index, delta, emit) => send({ type: 'stepTrack', index, delta, emit }),
   jump: (index, position, emit) => send({ type: 'jumpTrack', index, position, emit }),
   close: index => send({ type: 'closeTrack', index }),
-  piano: playPiano });
+  piano: playPiano,
+  waveformWidth: width => send({ type: 'waveformWidth', width }) });
 const playlist = new Playlist(index => {
   playlist.setError('');
   structural({ type: 'selectSong', index });
@@ -176,6 +177,7 @@ function detachAudio() {
   activeEpoch = 0;
   timeline.reset();
   audioStarted = false;
+  panels.clearWaveforms();
   delete phase.dataset.audioEpoch;
 }
 
@@ -266,6 +268,11 @@ function workerMessage(message: WorkerMessage) {
     }
     return;
   }
+  const mode = activeWaveform(message.settings);
+  if (mode !== activeWaveform(state.settings)) {
+    timeline.reset();
+    panels.setVisualizer(mode);
+  }
   state = message;
   if (message.audio === 'detach') {
     panels.releasePianos();
@@ -322,6 +329,7 @@ async function openFile(file: File, soundFont?: File) {
   panels.clear();
   playlist.setSongs([]);
   state = { phase: 'STOP', ended: false, draining: false, selected: 0, settings: { ...defaults } };
+  panels.setVisualizer(undefined);
   controls.apply(state.settings, true);
   controls.setOptions([defaults.resampler]);
   const id = ++requestId;

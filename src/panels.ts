@@ -1,6 +1,6 @@
 import { element } from './dom.ts';
 import { blackHalf, blackHeightRatio, pianoKey, pianoKeys, pianoVelocity, whites } from './piano-keys.ts';
-import type { ChannelAction, ChannelState, KeyWords, PianoNote, Snapshot, TrackState } from './protocol.ts';
+import type { ChannelAction, ChannelState, KeyWords, PianoNote, Snapshot, TrackState, WaveformFrame, WaveformMode } from './protocol.ts';
 import { secondaryAction } from './secondary-action.ts';
 
 type Actions = {
@@ -9,6 +9,7 @@ type Actions = {
   jump(index: number, position: number, emit: boolean): void;
   close(index: number): void;
   piano(index: number, note: PianoNote): void;
+  waveformWidth(width: number): void;
 };
 
 function button(label: string, className: string, click: () => void): HTMLButtonElement {
@@ -46,22 +47,27 @@ function span(className: string, label = ''): HTMLSpanElement {
   return node;
 }
 
-class Piano {
+const voiceHues = [0, 32, 58, 122, 188, 223, 279];
+const voiceColors = [94, 78, 60].flatMap(light => voiceHues.map(hue => `hsl(${hue} 95% ${light}%)`));
+
+class ChannelCanvas {
   readonly canvas = document.createElement('canvas');
   private readonly context = this.canvas.getContext('2d')!;
   private readonly background = new OffscreenCanvas(1, 1);
   private readonly backgroundContext = this.background.getContext('2d')!;
   private keys: KeyWords = [0, 0, 0, 0];
   busy = false;
+  private waveform?: WaveformMode;
+  private hasTrace = false;
   private pointer?: { id: number; key: number | null };
 
-  constructor(index: number, private readonly note: (note: PianoNote) => void) {
-    this.canvas.className = 'piano';
+  constructor(private readonly index: number, private readonly note: (note: PianoNote) => void) {
+    this.canvas.className = 'channel-visualizer piano';
     this.canvas.id = `piano-${index}`;
     this.canvas.setAttribute('role', 'img');
     this.canvas.setAttribute('aria-label', `Channel ${index} keyboard`);
     this.canvas.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || this.busy || this.pointer) return;
+      if (event.button !== 0 || this.busy || this.waveform || this.pointer) return;
       event.preventDefault();
       this.canvas.setPointerCapture(event.pointerId);
       this.pointer = { id: event.pointerId, key: null };
@@ -96,36 +102,58 @@ class Piano {
     this.note(key === null ? null : { key, velocity: pianoVelocity(key, y) });
   }
 
+  setVisualizer(mode: WaveformMode | undefined): void {
+    if (mode === this.waveform) return;
+    this.release();
+    this.waveform = mode;
+    this.canvas.classList.toggle('waveform', !!mode);
+    this.canvas.classList.toggle('piano', !mode);
+    this.canvas.id = `${mode ? 'waveform' : 'piano'}-${this.index}`;
+    this.canvas.setAttribute('aria-label', `Channel ${this.index} ${mode ? `${mode} waveform` : 'keyboard'}`);
+    if (mode) {
+      this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
+      this.hasTrace = false;
+    } else this.drawPiano();
+  }
+
+  clearWaveform(): void {
+    if (!this.waveform || !this.hasTrace) return;
+    this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.hasTrace = false;
+  }
+
+  drawTrace(data: Float32Array, offset: number, count: number, span: number, voice: number): void {
+    if (!this.waveform || !count) return;
+    const { width, height } = this.canvas;
+    const dx = (width - 1) / Math.max(1, span - 1);
+    const mid = height * 0.5;
+    const scale = Math.max(0, mid - devicePixelRatio);
+    const ctx = this.context;
+    const startY = mid - Math.max(-1, Math.min(1, data[offset])) * scale;
+    ctx.strokeStyle = voice === 0 ? '#fff' : voiceColors[(voice - 1) % voiceColors.length];
+    ctx.lineWidth = devicePixelRatio;
+    ctx.beginPath();
+    ctx.moveTo(0, startY);
+    if (count === 1) ctx.lineTo(devicePixelRatio, startY);
+    for (let i = 1; i < count; ++i) {
+      const sample = data[offset + i];
+      ctx.lineTo(i * dx, mid - Math.max(-1, Math.min(1, sample)) * scale);
+    }
+    ctx.stroke();
+    this.hasTrace = true;
+  }
+
   resize(width: number, height: number): void {
-    if (width <= 0 || height <= 0 || (width === this.background.width && height === this.background.height)) return;
-    this.canvas.width = this.background.width = width;
-    this.canvas.height = this.background.height = height;
-    const ctx = this.backgroundContext;
-    const unit = width / whites;
-    const blackHeight = height * blackHeightRatio;
-    ctx.fillStyle = '#686277';
-    ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = '#eeeaf4';
-    for (const key of pianoKeys) {
-      if (!key.black) ctx.fillRect(key.x * unit, 0, unit * 0.88, height);
-    }
-    ctx.fillStyle = '#191526';
-    for (const key of pianoKeys) {
-      if (key.black) ctx.fillRect((key.x - blackHalf) * unit, 0, 2 * blackHalf * unit, blackHeight);
-    }
-    this.draw();
+    if (width <= 0 || height <= 0 || (width === this.canvas.width && height === this.canvas.height)) return;
+    this.canvas.width = width;
+    this.canvas.height = height;
+    this.hasTrace = false;
+    if (!this.waveform) this.drawPiano();
   }
 
-  apply(keys: KeyWords): void {
-    const old = this.keys;
-    if (keys[0] === old[0] && keys[1] === old[1] && keys[2] === old[2] && keys[3] === old[3]) return;
-    this.keys = keys;
-    this.draw();
-  }
-
-  private draw(): void {
-    const { width, height } = this.background;
-    if (width === 1 && height === 1) return; // Not yet measured.
+  private drawPiano(): void {
+    const { width, height } = this.canvas;
+    if (this.background.width !== width || this.background.height !== height) this.sizePiano(width, height);
     const ctx = this.context;
     const unit = width / whites;
     const blackHeight = height * blackHeightRatio;
@@ -147,11 +175,36 @@ class Piano {
       }
     }
   }
+
+  private sizePiano(width: number, height: number): void {
+    this.background.width = width;
+    this.background.height = height;
+    const ctx = this.backgroundContext;
+    const unit = width / whites;
+    const blackHeight = height * blackHeightRatio;
+    ctx.fillStyle = '#686277';
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = '#eeeaf4';
+    for (const key of pianoKeys) {
+      if (!key.black) ctx.fillRect(key.x * unit, 0, unit * 0.88, height);
+    }
+    ctx.fillStyle = '#191526';
+    for (const key of pianoKeys) {
+      if (key.black) ctx.fillRect((key.x - blackHalf) * unit, 0, 2 * blackHalf * unit, blackHeight);
+    }
+  }
+
+  apply(keys: KeyWords): void {
+    const old = this.keys;
+    if (keys[0] === old[0] && keys[1] === old[1] && keys[2] === old[2] && keys[3] === old[3]) return;
+    this.keys = keys;
+    if (!this.waveform) this.drawPiano();
+  }
 }
 
 class ChannelRow {
   readonly node = document.createElement('li');
-  readonly piano: Piano;
+  readonly visualizer: ChannelCanvas;
   private readonly pick: HTMLButtonElement;
   private readonly voices = span('channel-extra');
   private readonly voiceText = textIn(this.voices);
@@ -162,13 +215,13 @@ class ChannelRow {
     const label = String(index).padStart(2, '0');
     this.node.id = `channel-${index}`;
     this.node.className = 'channel-line';
-    this.piano = new Piano(index, note => actions.piano(index, note));
+    this.visualizer = new ChannelCanvas(index, note => actions.piano(index, note));
     this.pick = button(label, 'channel-pick channel-number', () => actions.channel('mute', index));
     secondaryAction(this.pick, () => actions.channel('solo', index));
     this.pick.setAttribute('aria-label', `Mute channel ${index}`);
     this.pick.title = `Channel ${index} · click to mute · right-click, hold, or Shift+Enter to solo`;
     pressed(this.pick, false);
-    this.node.append(this.pick, this.piano.canvas, this.voices);
+    this.node.append(this.pick, this.visualizer.canvas, this.voices);
   }
 
   setFields(count: number): void {
@@ -187,7 +240,7 @@ class ChannelRow {
     }
     pressed(this.pick, !state.enabled);
     this.node.classList.toggle('is-solo', state.enabled && sole);
-    this.piano.apply(state.keys);
+    this.visualizer.apply(state.keys);
     showText(this.voiceText, String(state.voiceCount));
     for (let i = 0; i < this.fields.length; i++) {
       const value = state.fields[i];
@@ -197,7 +250,7 @@ class ChannelRow {
 
   setBusy(busy: boolean): void {
     disabled(this.pick, busy);
-    this.piano.busy = busy;
+    this.visualizer.busy = busy;
   }
 }
 
@@ -358,24 +411,57 @@ export class Panels {
   private readonly channelScroll = this.channelList.parentElement!;
   private readonly bpm = element('bpm').firstChild as Text;
   private readonly liveVoices = element('live-voices').firstChild as Text;
-  private readonly pianos = new WeakMap<Element, Piano>();
+  private readonly visualizers = new WeakMap<Element, ChannelCanvas>();
   private readonly resize: ResizeObserver;
   private channels: ChannelRow[] = [];
   private tracks: TrackRow[] = [];
   private fields: readonly string[] = [];
   private width = 0;
+  private waveformWidth = 0;
+  private waveform?: WaveformMode;
   private busy = false;
 
   constructor(private readonly actions: Actions) {
     this.resize = new ResizeObserver((entries) => {
       for (const entry of entries) {
+        const canvas = this.visualizers.get(entry.target);
+        if (!canvas) continue;
         const device = entry.devicePixelContentBoxSize?.[0];
-        this.pianos.get(entry.target)?.resize(
-          Math.max(device?.inlineSize ?? 0, Math.round(entry.contentRect.width * devicePixelRatio)),
-          Math.max(device?.blockSize ?? 0, Math.round(entry.contentRect.height * devicePixelRatio)),
-        );
+        const width = Math.max(device?.inlineSize ?? 0, Math.round(entry.contentRect.width * devicePixelRatio));
+        const height = Math.max(device?.blockSize ?? 0, Math.round(entry.contentRect.height * devicePixelRatio));
+        canvas.resize(width, height);
+        // The channel grid gives all visualizers the same width.
+        if (width > 0 && width !== this.waveformWidth) this.actions.waveformWidth(this.waveformWidth = width);
       }
     });
+  }
+
+  setVisualizer(mode: WaveformMode | undefined): void {
+    this.waveform = mode;
+    this.channelFields.children[1]?.replaceChildren(mode ? 'Waveform' : 'Keyboard');
+    for (const row of this.channels) row.visualizer.setVisualizer(mode);
+  }
+
+  clearWaveforms(): void {
+    if (this.waveform) for (const row of this.channels) row.visualizer.clearWaveform();
+  }
+
+  private drawWaveforms(frame?: WaveformFrame): void {
+    this.clearWaveforms();
+    if (!frame || frame.mode !== this.waveform) return;
+    const data = frame.traces;
+    const source = frame.mode === 'source' || frame.mode === 'intrinsic';
+    let row = 0;
+    for (let offset = 0; offset < data.length;) {
+      const channel = data[offset++];
+      const voice = data[offset++];
+      const count = data[offset++];
+      while (row < this.channels.length && this.channels[row].index < channel) row++;
+      if (this.channels[row]?.index === channel) {
+        this.channels[row].visualizer.drawTrace(data, offset, count, source ? frame.width : count, voice);
+      }
+      offset += count;
+    }
   }
 
   apply(snapshot: Snapshot): void {
@@ -386,7 +472,7 @@ export class Panels {
         this.fields.some((field, i) => field !== snapshot.channelFields[i])) {
       this.fields = snapshot.channelFields;
       this.channelScroll.style.setProperty('--field-columns', this.fields.map(field => `max(4rem, ${field.length + 1}ch)`).join(' '));
-      this.channelFields.replaceChildren(span('channel-extra', 'Chn.'), span('channel-extra', 'Keyboard'),
+      this.channelFields.replaceChildren(span('channel-extra', 'Chn.'), span('channel-extra', this.waveform ? 'Waveform' : 'Keyboard'),
         span('channel-extra', 'Voices'), ...this.fields.map((field) => span('channel-extra', field)));
       for (const row of this.channels) row.setFields(this.fields.length);
     }
@@ -395,12 +481,14 @@ export class Panels {
         const row = new ChannelRow(index, this.actions);
         row.setFields(this.fields.length);
         row.setBusy(this.busy);
-        this.pianos.set(row.piano.canvas, row.piano);
-        this.resize.observe(row.piano.canvas, { box: 'device-pixel-content-box' });
+        row.visualizer.setVisualizer(this.waveform);
+        this.visualizers.set(row.visualizer.canvas, row.visualizer);
+        this.resize.observe(row.visualizer.canvas, { box: 'device-pixel-content-box' });
         return row;
       }, (row) => {
-        row.piano.release();
-        this.resize.unobserve(row.piano.canvas);
+        row.visualizer.release();
+        this.resize.unobserve(row.visualizer.canvas);
+        this.visualizers.delete(row.visualizer.canvas);
       });
       this.channelsEmpty.hidden = this.channels.length !== 0;
       this.channelFields.hidden = this.channels.length === 0;
@@ -408,6 +496,7 @@ export class Panels {
     let enabled = 0;
     for (const channel of snapshot.channels) if (channel.enabled && ++enabled === 2) break;
     for (let i = 0; i < this.channels.length; i++) this.channels[i].apply(snapshot.channels[i], enabled === 1);
+    if (this.waveform) this.drawWaveforms(snapshot.waveform);
 
     const width = Math.max(16, snapshot.columnChars);
     if (this.width !== width) {
@@ -433,7 +522,7 @@ export class Panels {
     this.channels = [];
     this.tracks = [];
     this.fields = [];
-    this.width = 0;
+    this.width = this.waveformWidth = 0;
     this.channelList.replaceChildren();
     this.trackList.replaceChildren();
     this.channelFields.replaceChildren();
@@ -447,7 +536,7 @@ export class Panels {
   }
 
   releasePianos(): void {
-    for (const row of this.channels) row.piano.release();
+    for (const row of this.channels) row.visualizer.release();
   }
 
   resetScroll(): void {

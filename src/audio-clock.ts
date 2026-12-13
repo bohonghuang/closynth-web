@@ -66,7 +66,7 @@ export function refillTurn(clock: Refill, render: (start: number, end: number, e
 }
 
 interface Callbacks {
-  render(pcm: Float32Array<ArrayBuffer>): boolean;
+  render(pcm: Float32Array<ArrayBuffer>, expired: boolean): boolean;
   slice(start: number, end: number, expired: boolean): void;
   health(sourceFrame: number, underrunFrames: number, peak: number): void;
   ending(): void;
@@ -126,7 +126,7 @@ export class AudioEpoch {
 
   private readonly renderSlice = (start: number, end: number, expired: boolean) => {
     const pcm = expired ? this.pool.discarded : this.pool.borrow();
-    const ended = this.callbacks.render(pcm);
+    const ended = this.callbacks.render(pcm, expired);
     if (!expired) this.send({ type: 'pcm', start, frames: end - start, buffer: pcm.buffer }, [pcm.buffer]);
     this.callbacks.slice(start, end, expired);
     return ended;

@@ -18,6 +18,9 @@ export class SettingsControls {
   private settings = { ...defaults };
   private readonly fieldset = element<HTMLFieldSetElement>('settings');
   private readonly resampler = element<HTMLSelectElement>('resampler');
+  private readonly visualizer = element<HTMLSelectElement>('visualizer');
+  private readonly waveform = element<HTMLSelectElement>('waveform-mode');
+  private readonly waveformOptions = element('waveform-options');
   private readonly inputs = fields.map(field => element<HTMLInputElement>(field.id));
 
   constructor(private readonly change: (settings: Settings) => void) {
@@ -47,11 +50,15 @@ export class SettingsControls {
         });
       });
     });
-    this.resampler.addEventListener('change', () => {
-      const value = this.resampler.value;
-      this.resampler.value = this.settings.resampler;
-      if (value !== this.settings.resampler) this.change({ ...this.settings, resampler: value });
-    });
+    for (const [key, select] of [
+      ['resampler', this.resampler], ['visualizer', this.visualizer], ['waveform', this.waveform],
+    ] as const) {
+      select.addEventListener('change', () => {
+        const value = select.value as Settings[typeof key];
+        select.value = this.settings[key];
+        if (value !== this.settings[key]) this.change({ ...this.settings, [key]: value });
+      });
+    }
   }
 
   private setNumeric(field: typeof fields[number], value: number) {
@@ -76,5 +83,8 @@ export class SettingsControls {
       }
     });
     this.resampler.value = settings.resampler;
+    this.visualizer.value = settings.visualizer;
+    this.waveform.value = settings.waveform;
+    this.waveform.disabled = this.waveformOptions.hidden = settings.visualizer !== 'waveform';
   }
 }
