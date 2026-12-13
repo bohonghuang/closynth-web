@@ -48,7 +48,9 @@ function span(className: string, label = ''): HTMLSpanElement {
 }
 
 const voiceHues = [0, 32, 58, 122, 188, 223, 279];
-const voiceColors = [94, 78, 60].flatMap(light => voiceHues.map(hue => `hsl(${hue} 95% ${light}%)`));
+const voiceColors = [75, 60, 43].flatMap(light => voiceHues.map(hue => `hsl(${hue} 100% ${light}%)`));
+voiceColors[0] = '#ff7f7f';
+const float32Epsilon = 2 ** -23;
 
 class ChannelCanvas {
   readonly canvas = document.createElement('canvas');
@@ -122,14 +124,20 @@ class ChannelCanvas {
     this.hasTrace = false;
   }
 
-  drawTrace(data: Float32Array, offset: number, count: number, span: number, voice: number): void {
+  drawTrace(data: Float32Array, offset: number, count: number, span: number, voice: number, normalize: boolean): void {
     if (!this.waveform || !count) return;
     const { width, height } = this.canvas;
     const dx = (width - 1) / Math.max(1, span - 1);
     const mid = height * 0.5;
-    const scale = Math.max(0, mid - devicePixelRatio);
+    const extent = Math.max(0, mid - devicePixelRatio);
+    let peak = 0;
+    if (normalize) {
+      for (let i = offset, end = offset + count; i < end; ++i) peak = Math.max(peak, Math.abs(data[i]));
+    }
+    // Ignore tiny residuals rather than amplifying them to full scale.
+    const scale = peak > height * float32Epsilon ? extent / peak : extent;
     const ctx = this.context;
-    const startY = mid - Math.max(-1, Math.min(1, data[offset])) * scale;
+    const startY = mid - Math.max(-extent, Math.min(extent, data[offset] * scale));
     ctx.strokeStyle = voice === 0 ? '#fff' : voiceColors[(voice - 1) % voiceColors.length];
     ctx.lineWidth = devicePixelRatio;
     ctx.beginPath();
@@ -137,7 +145,7 @@ class ChannelCanvas {
     if (count === 1) ctx.lineTo(devicePixelRatio, startY);
     for (let i = 1; i < count; ++i) {
       const sample = data[offset + i];
-      ctx.lineTo(i * dx, mid - Math.max(-1, Math.min(1, sample)) * scale);
+      ctx.lineTo(i * dx, mid - Math.max(-extent, Math.min(extent, sample * scale)));
     }
     ctx.stroke();
     this.hasTrace = true;
@@ -419,6 +427,7 @@ export class Panels {
   private width = 0;
   private waveformWidth = 0;
   private waveform?: WaveformMode;
+  private waveformFrame?: WaveformFrame;
   private busy = false;
 
   constructor(private readonly actions: Actions) {
@@ -433,22 +442,26 @@ export class Panels {
         // The channel grid gives all visualizers the same width.
         if (width > 0 && width !== this.waveformWidth) this.actions.waveformWidth(this.waveformWidth = width);
       }
+      if (this.waveformFrame) this.drawWaveforms(this.waveformFrame);
     });
   }
 
   setVisualizer(mode: WaveformMode | undefined): void {
+    this.waveformFrame = undefined;
     this.waveform = mode;
     this.channelFields.children[1]?.replaceChildren(mode ? 'Waveform' : 'Keyboard');
     for (const row of this.channels) row.visualizer.setVisualizer(mode);
   }
 
   clearWaveforms(): void {
+    this.waveformFrame = undefined;
     if (this.waveform) for (const row of this.channels) row.visualizer.clearWaveform();
   }
 
-  private drawWaveforms(frame?: WaveformFrame): void {
+  private drawWaveforms(frame: WaveformFrame): void {
+    if (frame.mode !== this.waveform) return;
     this.clearWaveforms();
-    if (!frame || frame.mode !== this.waveform) return;
+    this.waveformFrame = frame;
     const data = frame.traces;
     const source = frame.mode === 'source' || frame.mode === 'intrinsic';
     let row = 0;
@@ -458,7 +471,7 @@ export class Panels {
       const count = data[offset++];
       while (row < this.channels.length && this.channels[row].index < channel) row++;
       if (this.channels[row]?.index === channel) {
-        this.channels[row].visualizer.drawTrace(data, offset, count, source ? frame.width : count, voice);
+        this.channels[row].visualizer.drawTrace(data, offset, count, source ? frame.width : count, voice, !source);
       }
       offset += count;
     }
@@ -496,7 +509,7 @@ export class Panels {
     let enabled = 0;
     for (const channel of snapshot.channels) if (channel.enabled && ++enabled === 2) break;
     for (let i = 0; i < this.channels.length; i++) this.channels[i].apply(snapshot.channels[i], enabled === 1);
-    if (this.waveform) this.drawWaveforms(snapshot.waveform);
+    if (snapshot.waveform) this.drawWaveforms(snapshot.waveform);
 
     const width = Math.max(16, snapshot.columnChars);
     if (this.width !== width) {
@@ -523,6 +536,7 @@ export class Panels {
     this.tracks = [];
     this.fields = [];
     this.width = this.waveformWidth = 0;
+    this.waveformFrame = undefined;
     this.channelList.replaceChildren();
     this.trackList.replaceChildren();
     this.channelFields.replaceChildren();

@@ -140,7 +140,7 @@ async function transport(type: 'play' | 'pause' | 'synth') {
   if (!loaded || pending) return;
   if (type === 'pause') {
     panels.releasePianos();
-    detachAudio();
+    detachAudio(true);
     structural({ type });
     return;
   }
@@ -172,12 +172,12 @@ async function transport(type: 'play' | 'pause' | 'synth') {
   }
 }
 
-function detachAudio() {
+function detachAudio(keepWaveform = false) {
   audio.detach();
   activeEpoch = 0;
   timeline.reset();
   audioStarted = false;
-  panels.clearWaveforms();
+  if (!keepWaveform) panels.clearWaveforms();
   delete phase.dataset.audioEpoch;
 }
 
@@ -276,7 +276,7 @@ function workerMessage(message: WorkerMessage) {
   state = message;
   if (message.audio === 'detach') {
     panels.releasePianos();
-    detachAudio();
+    detachAudio(state.phase === 'PAUSE');
   }
   if (message.audio === 'replace' && pending?.type !== 'pause') attachAudio();
   if (message.opened) {
