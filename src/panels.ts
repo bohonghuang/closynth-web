@@ -551,8 +551,8 @@ export class Panels {
     }
   }
 
-  apply(snapshot: Snapshot): void {
-    showText(this.bpm, String(snapshot.bpm));
+  apply(snapshot: Snapshot, speedMilli: number): void {
+    showText(this.bpm, String(Math.round(snapshot.bpm * speedMilli / 1000)));
     showText(this.liveVoices, String(snapshot.liveVoices));
 
     if (!this.channelFields.firstChild || this.fields.length !== snapshot.channelFields.length ||

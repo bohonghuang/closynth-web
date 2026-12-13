@@ -38,7 +38,6 @@ const eventErrorList = element('event-error-list');
 let eventErrorView: number | undefined;
 const settingsToggle = element<HTMLButtonElement>('settings-toggle');
 const settings = element<HTMLFieldSetElement>('settings');
-const tempo = element('tempo');
 
 let worker: Worker | undefined;
 let sessionId = 0;
@@ -296,7 +295,7 @@ function workerMessage(message: WorkerMessage) {
   }
   playlist.setSelected(state.selected);
   controls.apply(state.settings);
-  if (message.snapshot) panels.apply(message.snapshot);
+  if (message.snapshot) panels.apply(message.snapshot, state.settings.speedMilli);
   updateControls();
 }
 
@@ -431,12 +430,10 @@ backendPanel.addEventListener('toggle', () => {
 const inlineSettings = element('settings-inline');
 const topline = inlineSettings.parentElement!;
 const settingsGroups = Array.from(settings.children) as HTMLElement[];
-const fixedControls = [topline.querySelector('h1')!, topline.querySelector('.transport')!, tempo];
+const fixedControls = [topline.querySelector('h1')!, topline.querySelector('.transport')!];
 
 function layoutSettings() {
   const wide = desktop.matches;
-  if (wide && tempo.parentElement !== topline) settingsToggle.before(tempo);
-  if (!wide && tempo.parentElement !== settings) settings.prepend(tempo);
 
   let inlineCount = 0;
   let fits = false;
@@ -572,7 +569,7 @@ window.addEventListener('drop', event => {
 function draw() {
   requestAnimationFrame(draw);
   const next = timeline.consume();
-  if (next) panels.apply(next);
+  if (next) panels.apply(next, state.settings.speedMilli);
 }
 requestAnimationFrame(draw);
 

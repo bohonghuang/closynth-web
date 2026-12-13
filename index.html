@@ -35,7 +35,6 @@
           <output id="phase" class="sr-only" aria-live="polite">STOP</output>
         </div>
         <input id="file" type="file" aria-label="Open music file (select MIDI and SoundFont together)" multiple hidden>
-        <div id="tempo" class="numeric"><label for="bpm">BPM</label><output id="bpm" class="numeric-field">–</output></div>
         <button id="settings-toggle" class="icon-button" type="button" aria-label="Settings" aria-controls="settings" aria-expanded="false">
           <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
             <path d="M10 2h4l.5 3 1.5.6L18.4 4 20 5.6 18.4 8l.6 1.5 3 .5v4l-3 .5-.6 1.5 1.6 2.4-1.6 1.6-2.4-1.6-1.5.6-.5 3h-4l-.5-3-1.5-.6L5.6 20 4 18.4 5.6 16 5 14.5 2 14v-4l3-.5.6-1.5L4 5.6 5.6 4 8 5.6 9.5 5z"/>
@@ -46,7 +45,10 @@
       </div>
       <fieldset id="settings" class="settings settings-overflow" aria-label="More engine settings" disabled>
           <div class="numeric">
-            <label for="speed">Speed</label>
+            <div class="numeric-labels">
+              <label for="speed">Speed</label>
+              <span class="numeric-caption">BPM: <output id="bpm">–</output></span>
+            </div>
             <div class="numeric-editor">
               <input id="speed" class="numeric-field" type="text" inputmode="decimal" value="1.00" autocomplete="off">
               <div class="steppers">
@@ -66,7 +68,7 @@
             </div>
           </div>
           <div class="numeric">
-            <div class="rate-labels">
+            <div class="numeric-labels">
               <label for="rate">Sample rate</label>
               <label class="interp-label" title="Output interpolation: checked = Linear, unchecked = Hold">
                 <input id="output-interp" type="checkbox" aria-label="Output interpolation" checked>Interpolation
