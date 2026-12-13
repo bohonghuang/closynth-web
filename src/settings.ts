@@ -2,7 +2,7 @@ import { element } from './dom.ts';
 import { defaults, type Settings } from './protocol.ts';
 
 type NumericKey = 'speedMilli' | 'sampleRate' | 'fps';
-const rates = [8000, 13379, 22050, 32000, 32728, 32768, 44100, 48000, 96000];
+const rates = [8000, 11025, 13379, 22050, 32000, 32768, 44100, 48000, 96000];
 
 const fields = [
   { id: 'speed', key: 'speedMilli', min: 250, max: 4000, scale: 1000, step: 250 },
@@ -16,9 +16,12 @@ const display = (key: NumericKey, value: number) => key === 'speedMilli'
 
 export class SettingsControls {
   private settings = { ...defaults };
-  private readonly fieldset = element<HTMLFieldSetElement>('settings');
+  private readonly fieldsets = ['settings', 'settings-inline'].map(id => element<HTMLFieldSetElement>(id));
+  private actualFps = 0;
+  private readonly fpsInput = element<HTMLInputElement>('fps');
   private readonly resampler = element<HTMLSelectElement>('resampler');
-  private readonly visualizer = element<HTMLSelectElement>('visualizer');
+  private readonly piano = element<HTMLInputElement>('piano-enabled');
+  private readonly oscilloscope = element<HTMLInputElement>('oscilloscope-enabled');
   private readonly waveform = element<HTMLSelectElement>('waveform-mode');
   private readonly waveformOptions = element('waveform-options');
   private readonly inputs = fields.map(field => element<HTMLInputElement>(field.id));
@@ -35,13 +38,18 @@ export class SettingsControls {
           : this.settings[field.key];
       };
       const commit = () => this.setNumeric(field, readValue());
+      if (field.key === 'fps') {
+        input.value = this.numericText('fps', false);
+        input.addEventListener('focus', () => { input.value = String(this.settings.fps); });
+      }
       input.addEventListener('blur', event => {
         if (!buttons.some(button => button === event.relatedTarget)) commit();
+        else if (field.key === 'fps') input.value = this.numericText('fps', false);
       });
       input.addEventListener('keydown', event => { if (event.key === 'Enter') commit(); });
       buttons.forEach((button, i) => {
         button.addEventListener('click', () => {
-          const current = readValue();
+          const current = field.key === 'fps' ? this.settings.fps : readValue();
           const delta = i === 0 ? -1 : 1;
           const next = field.step ? current + delta * field.step
             : delta < 0 ? rates.reduce<number>((lower, rate) => rate < current ? rate : lower, field.min)
@@ -51,7 +59,7 @@ export class SettingsControls {
       });
     });
     for (const [key, select] of [
-      ['resampler', this.resampler], ['visualizer', this.visualizer], ['waveform', this.waveform],
+      ['resampler', this.resampler], ['waveform', this.waveform],
     ] as const) {
       select.addEventListener('change', () => {
         const value = select.value as Settings[typeof key];
@@ -59,10 +67,23 @@ export class SettingsControls {
         if (value !== this.settings[key]) this.change({ ...this.settings, [key]: value });
       });
     }
+    for (const key of ['piano', 'oscilloscope'] as const) {
+      const checkbox = this[key];
+      checkbox.addEventListener('change', () => {
+        const value = checkbox.checked;
+        checkbox.checked = this.settings[key];
+        this.change({ ...this.settings, [key]: value });
+      });
+    }
+  }
+
+  private numericText(key: NumericKey, editing: boolean) {
+    return key === 'fps' && !editing ? `${this.actualFps}/${this.settings.fps}` : display(key, this.settings[key]);
   }
 
   private setNumeric(field: typeof fields[number], value: number) {
-    this.inputs[fields.indexOf(field)].value = display(field.key, this.settings[field.key]);
+    const input = this.inputs[fields.indexOf(field)];
+    input.value = this.numericText(field.key, document.activeElement === input);
     if (value !== this.settings[field.key]) this.change({ ...this.settings, [field.key]: value });
   }
 
@@ -71,7 +92,15 @@ export class SettingsControls {
     this.resampler.value = this.settings.resampler;
   }
 
-  setEnabled(enabled: boolean) { this.fieldset.disabled = !enabled; }
+  setEnabled(enabled: boolean) {
+    for (const fieldset of this.fieldsets) fieldset.disabled = !enabled;
+  }
+
+  setActualFps(fps: number) {
+    if (this.actualFps === fps) return;
+    this.actualFps = fps;
+    if (document.activeElement !== this.fpsInput) this.fpsInput.value = this.numericText('fps', false);
+  }
 
   apply(settings: Settings, reset = false) {
     const old = this.settings;
@@ -79,12 +108,13 @@ export class SettingsControls {
     fields.forEach((field, i) => {
       const input = this.inputs[i];
       if (reset || old[field.key] !== settings[field.key] || document.activeElement !== input) {
-        input.value = display(field.key, settings[field.key]);
+        input.value = this.numericText(field.key, document.activeElement === input);
       }
     });
     this.resampler.value = settings.resampler;
-    this.visualizer.value = settings.visualizer;
+    this.piano.checked = settings.piano;
+    this.oscilloscope.checked = settings.oscilloscope;
     this.waveform.value = settings.waveform;
-    this.waveform.disabled = this.waveformOptions.hidden = settings.visualizer === 'piano';
+    this.waveform.disabled = this.waveformOptions.hidden = !settings.oscilloscope;
   }
 }

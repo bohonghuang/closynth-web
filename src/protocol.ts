@@ -8,16 +8,17 @@ export interface Settings {
   sampleRate: number;
   fps: number;
   resampler: string;
-  visualizer: 'piano' | 'waveform' | 'split';
+  piano: boolean;
+  oscilloscope: boolean;
   waveform: WaveformMode;
 }
 
 export const defaults: Readonly<Settings> = {
-  speedMilli: 1000, sampleRate: 32000, fps: 60, resampler: 'nearest', visualizer: 'piano', waveform: 'channel',
+  speedMilli: 1000, sampleRate: 32000, fps: 60, resampler: 'nearest', piano: true, oscilloscope: false, waveform: 'channel',
 };
 
 export function activeWaveform(settings: Settings): WaveformMode | undefined {
-  return settings.visualizer === 'piano' ? undefined : settings.waveform;
+  return settings.oscilloscope ? settings.waveform : undefined;
 }
 
 export interface WaveformFrame {
@@ -117,7 +118,7 @@ export type WorkerMessage = { sessionId: number } & (
   | { type: 'error'; requestId: number | null; reason: string; epoch?: number }
   | { type: 'eventErrors'; count: number; list?: { view: number; reset: boolean; messages: string[] } }
   | { type: 'snapshot'; epoch: number; frame: number; snapshot: Snapshot }
-  | { type: 'health'; epoch: number; sourceFrame: number; underrunFrames: number; peak: number }
+  | { type: 'health'; epoch: number; sourceFrame: number; underrunFrames: number; peak: number; actualFps: number }
 );
 
 export type AudioIn =

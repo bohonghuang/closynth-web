@@ -35,7 +35,9 @@
             <circle cx="12" cy="12" r="3"/>
           </svg>
         </button>
-        <fieldset id="settings" class="settings" aria-label="Engine settings" disabled>
+        <fieldset id="settings-inline" class="settings settings-inline" aria-label="Engine settings" disabled></fieldset>
+      </div>
+      <fieldset id="settings" class="settings settings-overflow" aria-label="More engine settings" disabled>
           <div class="numeric">
             <label for="speed">Speed</label>
             <div class="numeric-editor">
@@ -43,6 +45,16 @@
               <div class="steppers">
                 <button id="speed-up" type="button" aria-label="Increase speed">+</button>
                 <button id="speed-down" type="button" aria-label="Decrease speed">−</button>
+              </div>
+            </div>
+          </div>
+          <div class="numeric">
+            <label for="fps">FPS</label>
+            <div class="numeric-editor">
+              <input id="fps" class="numeric-field" type="text" inputmode="numeric" value="60" autocomplete="off">
+              <div class="steppers">
+                <button id="fps-up" type="button" aria-label="Increase FPS">+</button>
+                <button id="fps-down" type="button" aria-label="Decrease FPS">−</button>
               </div>
             </div>
           </div>
@@ -56,23 +68,12 @@
               </div>
             </div>
           </div>
-          <div class="numeric">
-            <label for="fps">Engine FPS</label>
-            <div class="numeric-editor">
-              <input id="fps" class="numeric-field" type="text" inputmode="numeric" value="60" autocomplete="off">
-              <div class="steppers">
-                <button id="fps-up" type="button" aria-label="Increase engine FPS">+</button>
-                <button id="fps-down" type="button" aria-label="Decrease engine FPS">−</button>
-              </div>
-            </div>
-          </div>
           <label class="setting-select">Resampler <select id="resampler"><option value="nearest">NEAREST</option></select></label>
-          <label class="setting-select">Visualizer <select id="visualizer">
-            <option value="piano">Piano</option>
-            <option value="waveform">Waveform</option>
-            <option value="split">Piano + Waveform</option>
-          </select></label>
-          <label class="setting-select" id="waveform-options" hidden>Waveform <select id="waveform-mode" disabled>
+          <div class="visualizer-choices" role="group" aria-label="Visualizer">
+            <label class="setting-select"><input id="piano-enabled" type="checkbox" checked>Piano</label>
+            <label class="setting-select"><input id="oscilloscope-enabled" type="checkbox">Oscilloscope</label>
+          </div>
+          <label class="setting-select" id="waveform-options" hidden>Source <select id="waveform-mode" disabled>
             <optgroup label="Rendered audio">
               <option value="channel">Channel</option>
               <option value="voice">Voice</option>
@@ -82,8 +83,7 @@
               <option value="intrinsic">Intrinsic</option>
             </optgroup>
           </select></label>
-        </fieldset>
-      </div>
+      </fieldset>
       <p id="error" role="alert" hidden></p>
     </header>
     <main class="workspace">

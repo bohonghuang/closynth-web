@@ -1,6 +1,6 @@
 import { element } from './dom.ts';
 import { blackHalf, blackHeightRatio, fullPiano, pianoKey, pianoKeys, pianoVelocity, pianoWindow } from './piano-keys.ts';
-import type { ChannelAction, ChannelState, KeyWords, PianoNote, Settings, Snapshot, TrackState, WaveformFrame, WaveformMode } from './protocol.ts';
+import type { ChannelAction, ChannelState, KeyWords, PianoNote, Snapshot, TrackState, WaveformFrame, WaveformMode } from './protocol.ts';
 import { secondaryAction } from './secondary-action.ts';
 
 type Actions = {
@@ -251,7 +251,7 @@ class ChannelRow {
   readonly piano: PianoCanvas;
   readonly waveform: WaveformCanvas;
   private readonly display = document.createElement('div');
-  private layout?: Settings['visualizer'];
+  private layout?: VisualizerLayout;
   private readonly pick: HTMLButtonElement;
   private readonly voices = span('channel-extra');
   private readonly voiceText = textIn(this.voices);
@@ -273,15 +273,16 @@ class ChannelRow {
     this.node.append(this.pick, this.display, this.voices);
   }
 
-  setVisualizer(layout: Settings['visualizer'], mode: WaveformMode | undefined): void {
+  setVisualizer(layout: VisualizerLayout, mode: WaveformMode | undefined): void {
     if (mode) this.waveform.canvas.setAttribute('aria-label', `Channel ${this.index} ${mode} waveform`);
     if (layout === this.layout) return;
     this.layout = layout;
     const split = layout === 'split';
     this.display.classList.toggle('is-split', split);
-    if (layout === 'waveform') this.piano.release();
+    if (layout === 'waveform' || layout === 'off') this.piano.release();
     this.piano.setSplit(split);
     if (split) this.display.replaceChildren(this.piano.canvas, this.waveform.canvas);
+    else if (layout === 'off') this.display.replaceChildren();
     else this.display.replaceChildren(layout === 'piano' ? this.piano.canvas : this.waveform.canvas);
   }
 
@@ -462,7 +463,8 @@ function reconcile<T extends Row>(root: HTMLElement, rows: readonly T[], states:
   return result;
 }
 
-const visualizerLabels = { piano: 'Keyboard', waveform: 'Waveform', split: 'Piano + Waveform' };
+const visualizerLabels = { piano: 'Keyboard', waveform: 'Oscilloscope', split: 'Piano + Oscilloscope', off: '' };
+type VisualizerLayout = keyof typeof visualizerLabels;
 
 export class Panels {
   private readonly channelList = element('channels');
@@ -481,7 +483,7 @@ export class Panels {
   private fields: readonly string[] = [];
   private width = 0;
   private waveformWidth = 0;
-  private layout: Settings['visualizer'] = 'piano';
+  private layout: VisualizerLayout = 'piano';
   private waveform?: WaveformMode;
   private waveformFrame?: WaveformFrame;
   private readonly traceOffsets: number[] = [];
@@ -508,9 +510,11 @@ export class Panels {
     });
   }
 
-  setVisualizer(layout: Settings['visualizer'], mode: WaveformMode | undefined): void {
+  setVisualizer(piano: boolean, mode: WaveformMode | undefined): void {
     if (mode !== this.waveform) this.clearWaveforms();
+    const layout = piano ? (mode ? 'split' : 'piano') : (mode ? 'waveform' : 'off');
     this.layout = layout;
+    this.channelScroll.classList.toggle('show-slots', layout === 'off');
     this.waveform = mode;
     this.channelFields.children[1]?.replaceChildren(visualizerLabels[this.layout]);
     for (const row of this.channels) row.setVisualizer(layout, mode);

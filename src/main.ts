@@ -177,6 +177,7 @@ function detachAudio(keepWaveform = false) {
   activeEpoch = 0;
   timeline.reset();
   audioStarted = false;
+  controls.setActualFps(0);
   if (!keepWaveform) panels.clearWaveforms();
   delete phase.dataset.audioEpoch;
 }
@@ -244,6 +245,7 @@ function workerMessage(message: WorkerMessage) {
   if (message.type === 'health') {
     if (message.epoch !== activeEpoch) return;
     timeline.advance(message.sourceFrame);
+    controls.setActualFps(message.actualFps);
     if (!audioStarted) { audioStarted = true; updateControls(); }
     return;
   }
@@ -269,9 +271,10 @@ function workerMessage(message: WorkerMessage) {
     return;
   }
   const mode = activeWaveform(message.settings);
-  if (mode !== activeWaveform(state.settings)) timeline.reset();
-  if (mode !== activeWaveform(state.settings) || message.settings.visualizer !== state.settings.visualizer) {
-    panels.setVisualizer(message.settings.visualizer, mode);
+  const waveformChanged = mode !== activeWaveform(state.settings);
+  if (waveformChanged) timeline.reset();
+  if (waveformChanged || message.settings.piano !== state.settings.piano) {
+    panels.setVisualizer(message.settings.piano, mode);
   }
   state = message;
   if (message.audio === 'detach') {
@@ -329,7 +332,7 @@ async function openFile(file: File, soundFont?: File) {
   panels.clear();
   playlist.setSongs([]);
   state = { phase: 'STOP', ended: false, draining: false, selected: 0, settings: { ...defaults } };
-  panels.setVisualizer('piano', undefined);
+  panels.setVisualizer(defaults.piano, undefined);
   controls.apply(state.settings, true);
   controls.setOptions([defaults.resampler]);
   const id = ++requestId;
@@ -358,17 +361,51 @@ function showSettings(open: boolean) {
 
 settingsToggle.addEventListener('click', () => showSettings(!settings.classList.contains('is-open')));
 settings.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !desktop.matches) {
+  if (event.key === 'Escape') {
     showSettings(false);
     settingsToggle.focus();
   }
 });
+const inlineSettings = element('settings-inline');
+const topline = inlineSettings.parentElement!;
+const settingsGroups = Array.from(settings.children) as HTMLElement[];
+const fixedControls = [topline.querySelector('h1')!, topline.querySelector('.transport')!, tempo];
+
 function layoutSettings() {
-  showSettings(false);
-  if (desktop.matches) settingsToggle.before(tempo);
-  else settings.prepend(tempo);
+  const wide = desktop.matches;
+  if (wide && tempo.parentElement !== topline) settingsToggle.before(tempo);
+  if (!wide && tempo.parentElement !== settings) settings.prepend(tempo);
+
+  let inlineCount = 0;
+  let fits = false;
+  if (wide) {
+    const gap = parseFloat(getComputedStyle(topline).columnGap);
+    const base = fixedControls.reduce((width, node) => width + node.getBoundingClientRect().width, 0)
+      + (fixedControls.length - 1) * gap;
+    const available = topline.getBoundingClientRect().width - base;
+    const widths = settingsGroups.map(group => group.hidden ? 0 : group.getBoundingClientRect().width + gap);
+    fits = widths.reduce((sum, width) => sum + width, 0) <= available;
+    let remaining = available - settingsToggle.getBoundingClientRect().width - gap;
+    for (const width of widths) {
+      if (!fits && width > remaining) break;
+      remaining -= width;
+      inlineCount++;
+    }
+  }
+  topline.classList.toggle('settings-fit', fits);
+  if (fits) showSettings(false);
+  settingsGroups.forEach((group, index) => {
+    const host = index < inlineCount ? inlineSettings : settings;
+    if (group.parentElement !== host) {
+      const next = settingsGroups.slice(index + 1).find(item => item.parentElement === host);
+      host.insertBefore(group, next ?? null);
+    }
+  });
 }
-desktop.addEventListener('change', layoutSettings);
+
+const settingsResize = new ResizeObserver(layoutSettings);
+for (const node of [topline, ...fixedControls, ...settingsGroups]) settingsResize.observe(node);
+desktop.addEventListener('change', () => { showSettings(false); layoutSettings(); });
 layoutSettings();
 
 function openFiles(files: File[], reportError = showError) {
