@@ -29,6 +29,7 @@ export interface WaveformFrame {
 }
 
 export interface OpenResult {
+  name: string;
   songs: string[];
   resamplers: string[];
   frameSize: number;
@@ -75,7 +76,7 @@ export interface BackendFormat {
 
 export interface Engine {
   backendFormats(): BackendFormat[];
-  openFile(name: string, bytes: ArrayBuffer, settings: Settings, soundFont?: ArrayBuffer): OpenResult;
+  openFiles(files: { name: string; bytes: ArrayBuffer }[], settings: Settings): OpenResult;
   selectSong(index: number): void;
   resetSong(): void;
   configure(settings: Settings): number;
@@ -95,7 +96,7 @@ export interface Engine {
 }
 
 export type Command =
-  | { type: 'open'; module: WebAssembly.Module; hostUrl: string; file: File; soundFont?: File; settings: Settings }
+  | { type: 'open'; module: WebAssembly.Module; hostUrl: string; files: File[]; settings: Settings }
   | { type: 'play' | 'pause' | 'synth' }
   | { type: 'selectSong'; index: number }
   | { type: 'configure'; settings: Settings }

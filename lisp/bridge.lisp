@@ -53,8 +53,7 @@
 
 (defun song-label (song)
   (typecase song
-    (string (if (and (> (length song) 4) (string= "SEQ_" song :end2 4))
-                (subseq song 4) song))
+    (string song)
     (pathname (file-namestring song))
     (t (princ-to-string song))))
 
@@ -186,26 +185,45 @@
     (reset-scope)
     (refresh-tracks session)))
 
-(defun open-file (name bytes settings &optional sound-font)
-  (let* ((type (or (closynth-cli.backends:detect-backend name) (error "Unrecognized file format")))
-         (settings (read-settings settings))
-         (session (make-session :settings settings)))
-    (with-build-settings (settings)
-      (multiple-value-bind (player constructor songs)
-          (if (eq type :midi)
-              (let ((song (js:to-octets bytes)))
-                (unless sound-font (error "MIDI playback requires a SoundFont"))
-                (multiple-value-bind (player constructor)
-                    (make-player type (js:to-octets sound-font) :song song)
-                  (values player (lambda () (funcall constructor :song song)))))
-              (make-player type (js:to-octets bytes)))
-        (setf (session-constructor session) constructor
-              (session-songs session) (coerce songs 'vector))
-        (install-player session player 0)
-        (setf *session* session)
-        (js:object "songs" (if songs (map 'vector #'song-label songs) (vector name))
-                   "resamplers" (coerce (cons "auto" (closynth-cli:cli-resampler-classes)) 'vector)
-                   "frameSize" (session-frame-size session))))))
+(defun resolve-inputs (files)
+  (let (backend library library-name playlist)
+    (dotimes (index (js:get files "length"))
+      (let* ((file (js:get files index))
+             (name (js:get file "name"))
+             (type (closynth-cli.backends:detect-backend name)))
+        (cond (type
+               (when backend
+                 (error "Multiple backend inputs: ~A and ~A. Choose exactly one." library-name name))
+               (setf backend type library file library-name name))
+              (t (push file playlist)))))
+    (unless backend
+      (error "No recognized backend input. Choose a supported file."))
+    (values backend library library-name (nreverse playlist))))
+
+(defun file-octets (file)
+  (js:to-octets (js:get file "bytes")))
+
+(defun open-files (files options)
+  (multiple-value-bind (backend library name playlist) (resolve-inputs files)
+    (let* ((settings (read-settings options))
+           (session (make-session :settings settings))
+           (input (file-octets library))
+           (explicit-songs (map 'vector #'file-octets playlist)))
+      (with-build-settings (settings)
+        (multiple-value-bind (player constructor discovered-songs)
+            (if playlist
+                (make-player backend input :song (aref explicit-songs 0))
+                (make-player backend input))
+          (setf (session-constructor session) constructor
+                (session-songs session) (if playlist explicit-songs (coerce discovered-songs 'vector)))
+          (install-player session player 0)
+          (setf *session* session)
+          (js:object "name" name
+                     "songs" (cond (playlist (map 'vector (lambda (file) (js:get file "name")) playlist))
+                                   (discovered-songs (map 'vector #'song-label discovered-songs))
+                                   (t (vector name)))
+                     "resamplers" (coerce (cons "auto" (closynth-cli:cli-resampler-classes)) 'vector)
+                     "frameSize" (session-frame-size session)))))))
 
 (defun select-song (index)
   (let* ((session *session*) (settings (session-settings session))
@@ -426,7 +444,7 @@
          (sort (alexandria:hash-table-keys groups) #'string<))))
 
 (js:export "backendFormats" #'backend-formats)
-(js:export "openFile" #'open-file)
+(js:export "openFiles" #'open-files)
 (js:export "selectSong" #'select-song)
 (js:export "resetSong" #'reset-song)
 (js:export "configure" #'configure)

@@ -6,10 +6,9 @@ Closynth Web loads the supported synthesis backends through `closynth-cli.backen
 
 ROMs are opened locally through the file picker or drag-and-drop. Do not upload them, commit them, or include them in `public/` or `dist/`. Deployments must work at a URL prefix as well as at the origin root; keep asset URLs relative to the Vite base.
 
-Open MIDI by selecting or dropping one `.mid`/`.midi` and one `.sf2` together.
-Open a supported Tracker module by selecting or dropping a single file.
+Select or drop exactly one file whose extension identifies a backend. Any remaining files replace the backend's playlist in the order received, regardless of where the backend file appears. With only the backend file, it supplies the playlist.
 
-Use the filename button beside **Playlist** to choose local files or open an HTTP(S) URL. Remote files are fetched by the browser and require CORS permission from the source. Open MIDI and SoundFont pairs locally.
+Use the filename button beside **Playlist** to choose local files or open a single HTTP(S) URL. Remote files are fetched by the browser and require CORS permission from the source. Use local files or drag-and-drop for multiple inputs.
 
 ## Architecture
 

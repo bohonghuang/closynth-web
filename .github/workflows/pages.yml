@@ -41,7 +41,7 @@ jobs:
           fi
           projects="$QUICKLISP_HOME/local-projects"
           mkdir -p "$projects"
-          for repo in closynth closynth-cli closynth.nintendo closynth.cgb closynth.agb closynth.nitro closynth.citrus closynth.midi closynth.tracker cl-gbs cl-sm83 cl-nitro cl-sappy cl-xm cl-s3m cl-it cl-mod cl-mo3; do
+          for repo in closynth closynth-cli closynth.nintendo closynth.cgb closynth.agb closynth.nitro closynth.citrus closynth.midi closynth.tracker cl-gbs cl-sm83 cl-nitro cl-sappy cl-psf cl-xm cl-s3m cl-it cl-mod cl-mo3; do
             git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
               clone --depth 1 "https://github.com/bohonghuang/$repo.git" "$projects/$repo"
           done
@@ -60,7 +60,7 @@ jobs:
           "$RUNNER_TEMP/sbcl/usr/bin/sbcl" --no-userinit --non-interactive --load "$RUNNER_TEMP/quicklisp.lisp" \
             --eval '(quicklisp-quickstart:install :path (concatenate (quote string) (sb-ext:posix-getenv "QUICKLISP_HOME") "/"))'
           "$RUNNER_TEMP/sbcl/usr/bin/sbcl" --no-userinit --non-interactive --load "$QUICKLISP_HOME/setup.lisp" \
-            --eval '(ql:quickload (quote (:alexandria :float-features :trivial-gray-streams :flexi-streams :closer-mop :fast-io :babel)) :silent t)'
+            --eval '(ql:quickload (quote (:alexandria :float-features :trivial-gray-streams :flexi-streams :closer-mop :fast-io :babel :semz.decompress :salza2)) :silent t)'
 
       - name: Install the latest Clysm release
         env:
@@ -78,10 +78,10 @@ jobs:
           npm run build
           touch dist/.nojekyll
 
-      - name: Smoke-test CGB and Tracker playback
+      - name: Smoke-test playback and ordered inputs
         run: |
           projects="$QUICKLISP_HOME/local-projects"
-          node tools/test/playback-smoke.mjs \
+          PSF_FIXTURES="$projects/cl-psf/test/data" node tools/test/playback-smoke.mjs \
             "$projects/cl-gbs/test/data/CGB-BYTE-USA.gbs" \
             "$projects/cl-xm/test/data/funky_stars.xm" \
             "$projects/cl-s3m/test/data/aryx.s3m" \

@@ -57,7 +57,7 @@ function readTraces(player, mode, width = 552) {
 
 function waveformPlayer(keys, length, loop, options = settings, levels) {
   const player = engine();
-  const { frameSize } = player.openFile('scope.gba', waveformRom(length, loop, levels), options);
+  const { frameSize } = player.openFiles([{ name: 'scope.gba', bytes: waveformRom(length, loop, levels) }], options);
   const pcm = new Float32Array(frameSize * 2);
   player.jumpTrack(0, 0, true);
   for (const key of keys) assert.equal(player.noteOn(0, key, 1), true);
@@ -139,8 +139,8 @@ for (const [env, name, song] of [
   test(`${name}: ${song} at 32000 Hz / nearest`, { skip: !process.env[env] }, async t => {
     const file = await readFile(process.env[env]);
     const player = engine();
-    const opened = player.openFile(name, file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), settings);
-    const index = opened.songs.indexOf(song);
+    const opened = player.openFiles([{ name, bytes: file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) }], settings);
+    const index = opened.songs.findIndex(label => label === song || label === `SEQ_${song}`);
     assert.ok(index >= 0);
     assert.equal(opened.frameSize, 533);
     player.selectSong(index);
@@ -179,7 +179,7 @@ for (const [env, name, song] of [
 
 test('playback advances past failed note-ons and retains messages until dismissed or a different song opens', () => {
   const player = engine();
-  const { frameSize } = player.openFile('dpcm.gba', compressedSampleRom(), settings);
+  const { frameSize } = player.openFiles([{ name: 'dpcm.gba', bytes: compressedSampleRom() }], settings);
   const pcm = new Float32Array(frameSize * 2);
   const count = () => player.eventErrorCount();
   assert.equal(count(), 0);
@@ -207,7 +207,7 @@ test('playback advances past failed note-ons and retains messages until dismisse
 
 test('real ROM, transport state, channel overrides and output rate changes', () => {
   const player = engine();
-  const opened = player.openFile('pokeemerald.gba', bytes, settings);
+  const opened = player.openFiles([{ name: 'pokeemerald.gba', bytes }], settings);
   assert.equal(opened.songs[0], '0');
   const song = opened.songs.indexOf('390');
   assert.ok(song >= 0);
@@ -299,7 +299,7 @@ test('real ROM, transport state, channel overrides and output rate changes', () 
 
 test('manual piano notes use channel instruments, velocity and note-off', () => {
   const player = engine();
-  const opened = player.openFile('pokeemerald.gba', bytes, settings);
+  const opened = player.openFiles([{ name: 'pokeemerald.gba', bytes }], settings);
   const song = opened.songs.indexOf('390');
   const pcm = new Float32Array(opened.frameSize * 2);
   const key = 60;
@@ -329,6 +329,6 @@ test('manual piano notes use channel instruments, velocity and note-off', () => 
 });
 
 test('empty and unknown files do not open', () => {
-  assert.throws(() => engine().openFile('empty.gba', new Uint8Array(0).buffer, settings));
-  assert.throws(() => engine().openFile('valid.unknown', bytes, settings), /Unrecognized file format/);
+  assert.throws(() => engine().openFiles([{ name: 'empty.gba', bytes: new ArrayBuffer(0) }], settings));
+  assert.throws(() => engine().openFiles([{ name: 'valid.unknown', bytes }], settings), /No recognized backend input/);
 });

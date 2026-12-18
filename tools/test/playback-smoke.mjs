@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { basename } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { loadSync } from '../../dist/engine/clysm/web/lib.mjs';
 
@@ -9,26 +9,54 @@ assert.ok(files.length, 'Pass at least one music file to test');
 const module = await WebAssembly.compile(await readFile(new URL('../../dist/engine/closynth.wasm', import.meta.url)));
 const settings = { speedMilli: 1000, sampleRate: 32000, fps: 60, resampler: 'nearest' };
 
-for (const path of files) {
-  const name = basename(path);
-  test(`${name} renders audible PCM`, async () => {
-    const file = await readFile(path);
-    const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
-    const player = loadSync(module).exports;
-    const { songs, frameSize } = player.openFile(name, bytes, settings);
-    assert.ok(songs.length, 'expected a playable song');
-    assert.equal(frameSize, 533);
-    const pcm = new Float32Array(2 * frameSize);
-    let audible = false;
-    for (let i = 0; i < 2 * settings.fps && !audible; i++) {
-      const ended = player.renderInto(pcm, false);
-      for (const sample of pcm) {
-        assert.ok(Number.isFinite(sample), 'expected finite PCM');
-        audible ||= sample !== 0;
-      }
-      if (ended) break;
+async function readInput(path) {
+  const file = await readFile(path);
+  return { name: basename(path), bytes: file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) };
+}
+
+function assertAudible(player, frameSize) {
+  assert.equal(frameSize, 533);
+  const pcm = new Float32Array(2 * frameSize);
+  let audible = false;
+  for (let i = 0; i < 2 * settings.fps && !audible; i++) {
+    const ended = player.renderInto(pcm, false);
+    for (const sample of pcm) {
+      assert.ok(Number.isFinite(sample), 'expected finite PCM');
+      audible ||= sample !== 0;
     }
-    assert.deepEqual(player.eventErrorMessages(0), [], 'unexpected note-on errors');
-    assert.ok(audible, 'expected non-silent PCM within the first two seconds');
+    if (ended) break;
+  }
+  assert.deepEqual(player.eventErrorMessages(0), [], 'unexpected note-on errors');
+  assert.ok(audible, 'expected non-silent PCM within the first two seconds');
+}
+
+for (const path of files) {
+  test(`${basename(path)} renders audible PCM`, async () => {
+    const player = loadSync(module).exports;
+    const { songs, frameSize } = player.openFiles([await readInput(path)], settings);
+    assert.ok(songs.length, 'expected a playable song');
+    assertAudible(player, frameSize);
+  });
+}
+
+const psf = process.env.PSF_FIXTURES;
+if (psf) {
+  test('one backend input anywhere in the selection, with the remaining files as songs', async () => {
+    const patch = await readInput(join(psf, 'emerald.minigsf'));
+    const library = await readInput(join(psf, 'emerald.gsflib'));
+    const invalid = { name: 'invalid.minigsf', bytes: new ArrayBuffer(0) };
+    const player = loadSync(module).exports;
+    assert.throws(() => player.openFiles([patch], settings), /No recognized backend input/);
+    assert.throws(() => player.openFiles([library, patch, { ...library, name: 'other.GSFLIB' }], settings),
+      /Multiple backend inputs: emerald\.gsflib and other\.GSFLIB/);
+    for (const inputs of [[library, patch, invalid], [patch, library, invalid], [patch, invalid, library]]) {
+      const { name, songs, frameSize } = player.openFiles(inputs, settings);
+      assert.equal(name, library.name);
+      assert.deepEqual(songs, [patch.name, invalid.name]);
+      assertAudible(player, frameSize);
+      assert.throws(() => player.selectSong(1));
+      player.selectSong(0);
+      assertAudible(player, frameSize);
+    }
   });
 }

@@ -42,7 +42,7 @@ const settings = element<HTMLFieldSetElement>('settings');
 let worker: Worker | undefined;
 let sessionId = 0;
 let requestId = 0;
-let name = '';
+let openingLabel = '';
 let loaded = false;
 let pending: { id: number; type: Command['type'] } | undefined;
 let state: State = { phase: 'STOP', ended: false, draining: false, selected: 0, settings: { ...defaults } };
@@ -216,7 +216,7 @@ function failOpen(error: string) {
   worker = undefined;
   filename.textContent = 'No file...';
   filename.title = 'Open file';
-  showError(`Cannot open ${name}: ${error}`);
+  showError(`Cannot open ${openingLabel}: ${error}`);
   updateControls();
 }
 
@@ -286,6 +286,7 @@ function workerMessage(message: WorkerMessage) {
   if (message.audio === 'replace' && pending?.type !== 'pause') attachAudio();
   if (message.opened) {
     loaded = true;
+    filename.textContent = filename.title = message.opened.name;
     playlist.setSongs(message.opened.songs);
     controls.setOptions(message.opened.resamplers);
   }
@@ -316,7 +317,8 @@ function workerFailed(event: ErrorEvent) {
   updateControls();
 }
 
-async function openFile(file: File, soundFont?: File) {
+async function openFiles(files: File[]) {
+  if (!files.length) return;
   const session = ++sessionId;
   pianoStartup = undefined;
   detachAudio();
@@ -326,10 +328,8 @@ async function openFile(file: File, soundFont?: File) {
   showEventErrorCount(0);
   loaded = false;
   catalogs.clear();
-  name = file.name;
-  const path = file.webkitRelativePath || name;
-  filename.textContent = path;
-  filename.title = path;
+  openingLabel = files.length === 1 ? files[0].name : `${files.length} files`;
+  filename.textContent = filename.title = `Opening ${openingLabel}…`;
   showError('');
   panels.clear();
   playlist.setSongs([]);
@@ -349,8 +349,7 @@ async function openFile(file: File, soundFont?: File) {
       if (worker === next) workerMessage(data);
     });
     next.addEventListener('error', event => { if (worker === next) workerFailed(event); });
-    send({ type: 'open', module, hostUrl, file,
-      soundFont, settings: state.settings }, id);
+    send({ type: 'open', module, hostUrl, files, settings: state.settings }, id);
   } catch (error) {
     if (session === sessionId) failOpen(reason(error));
   }
@@ -467,21 +466,6 @@ for (const node of [topline, ...fixedControls, ...settingsGroups]) settingsResiz
 desktop.addEventListener('change', () => { showSettings(false); layoutSettings(); });
 layoutSettings();
 
-function openFiles(files: File[], reportError = showError) {
-  if (!files.length) return;
-  const midi = files.find(file => /\.midi?$/i.test(file.name));
-  const soundFont = files.find(file => /\.sf2$/i.test(file.name));
-  if (files.length === 2 && midi && soundFont) {
-    void openFile(midi, soundFont);
-    return true;
-  } else if (files.length === 1 && !midi && !soundFont) {
-    void openFile(files[0]);
-    return true;
-  } else {
-    reportError('Open one music file, or select a MIDI file and a SoundFont together');
-  }
-}
-
 function showUrlError(message: string) {
   urlError.textContent = message;
   urlError.hidden = !message;
@@ -537,8 +521,11 @@ urlForm.addEventListener('submit', async event => {
   const job = new AbortController();
   setDownload(job);
   try {
-    const files = [await downloadFile(fileUrl.value.trim(), job.signal)];
-    if (download === job && openFiles(files, showUrlError)) closeFileDialog();
+    const file = await downloadFile(fileUrl.value.trim(), job.signal);
+    if (download === job) {
+      void openFiles([file]);
+      closeFileDialog();
+    }
   } catch (error) {
     if (download === job) showUrlError(reason(error));
   } finally {
@@ -549,7 +536,7 @@ urlForm.addEventListener('submit', async event => {
 fileInput.addEventListener('change', () => {
   const files = Array.from(fileInput.files ?? []);
   fileInput.value = '';
-  openFiles(files);
+  void openFiles(files);
 });
 window.addEventListener('dragover', event => {
   if (event.dataTransfer?.types.includes('Files')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; }
@@ -563,7 +550,10 @@ window.addEventListener('drop', event => {
     showError('Open music files, not directories');
     return;
   }
-  if (openFiles(Array.from(data.files)) && fileDialog.open) closeFileDialog();
+  const files = Array.from(data.files);
+  if (!files.length) return;
+  void openFiles(files);
+  if (fileDialog.open) closeFileDialog();
 });
 
 function draw() {
