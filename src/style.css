@@ -158,6 +158,7 @@ h2 { font-size: 1rem; color: var(--accent); }
 .panel { background: var(--layer); border: 1px solid var(--edge); border-radius: .65rem; min-inline-size: 0; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; min-height: 2.65rem; padding: 0 .65rem; gap: .5rem; border-bottom: 1px solid var(--edge); }
 .panel-heading button { margin-block: .2rem; }
+.channel-metrics { display: flex; align-items: center; gap: .4rem; }
 .empty { padding: .7rem; color: var(--dim); }
 .playlist-backdrop { position: fixed; inset: 0; z-index: 2; background: #080610b8; }
 .playlist {
