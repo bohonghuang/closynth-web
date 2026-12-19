@@ -139,7 +139,8 @@ h2 { font-size: 1rem; color: var(--accent); }
 .numeric-labels { display: grid; line-height: 1; gap: .15rem; }
 .numeric .interp-label, .numeric-caption { color: var(--dim); font-size: .68rem; }
 .interp-label { display: flex; align-items: center; gap: .2rem; }
-.numeric-caption { font-variant-numeric: tabular-nums; min-inline-size: 8ch; }
+.numeric-caption { font-variant-numeric: tabular-nums; }
+#bpm-caption { min-inline-size: 8ch; }
 .interp-label input { margin: 0; min-block-size: 0; inline-size: .75rem; block-size: .75rem; }
 .numeric-editor { display: flex; }
 .numeric-field { display: grid; place-items: center; font-variant-numeric: tabular-nums; text-align: center; inline-size: 4.1rem; padding-inline: .2rem; }

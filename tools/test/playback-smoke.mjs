@@ -7,18 +7,18 @@ import { loadSync } from '../../dist/engine/clysm/web/lib.mjs';
 const files = process.argv.slice(2);
 assert.ok(files.length, 'Pass at least one music file to test');
 const module = await WebAssembly.compile(await readFile(new URL('../../dist/engine/closynth.wasm', import.meta.url)));
-const settings = { speedMilli: 1000, sampleRate: 32000, fps: 60, resampler: 'nearest' };
+const settings = { speedMilli: 1000, sampleRate: 32000, fps: 60, subtick: 1, resampler: 'nearest' };
 
 async function readInput(path) {
   const file = await readFile(path);
   return { name: basename(path), bytes: file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) };
 }
 
-function assertAudible(player, frameSize) {
-  assert.equal(frameSize, 533);
+function assertAudible(player, frameSize, subtick = 1) {
+  assert.equal(frameSize, Math.round(settings.sampleRate / (settings.fps * subtick)));
   const pcm = new Float32Array(2 * frameSize);
   let audible = false;
-  for (let i = 0; i < 2 * settings.fps && !audible; i++) {
+  for (let i = 0; i < 2 * settings.fps * subtick && !audible; i++) {
     const ended = player.renderInto(pcm, false);
     for (const sample of pcm) {
       assert.ok(Number.isFinite(sample), 'expected finite PCM');
@@ -38,6 +38,18 @@ for (const path of files) {
     assertAudible(player, frameSize);
   });
 }
+
+test('subtick changes resize PCM without resetting the song', async () => {
+  const player = loadSync(module).exports;
+  const doubled = { ...settings, subtick: 2 };
+  const { frameSize } = player.openFiles([await readInput(files[0])], doubled);
+  assertAudible(player, frameSize, 2);
+  const before = player.snapshot(-1).tracks.map(track => track.position);
+  const smaller = player.configure({ ...settings, subtick: 4 });
+  assert.deepEqual(player.snapshot(-1).tracks.map(track => track.position), before);
+  assertAudible(player, smaller, 4);
+  assertAudible(player, player.configure(settings));
+});
 
 const psf = process.env.PSF_FIXTURES;
 if (psf) {

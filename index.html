@@ -47,7 +47,7 @@
           <div class="numeric">
             <div class="numeric-labels">
               <label for="speed">Speed</label>
-              <span class="numeric-caption">BPM: <output id="bpm">–</output></span>
+              <span id="bpm-caption" class="numeric-caption">BPM: <output id="bpm">–</output></span>
             </div>
             <div class="numeric-editor">
               <input id="speed" class="numeric-field" type="text" inputmode="decimal" value="1.00" autocomplete="off">
@@ -58,12 +58,15 @@
             </div>
           </div>
           <div class="numeric">
-            <label for="fps">FPS</label>
+            <div class="numeric-labels">
+              <label for="fps">FPS</label>
+              <output id="subtick" class="numeric-caption" aria-label="Subtick multiplier">×1</output>
+            </div>
             <div class="numeric-editor">
               <input id="fps" class="numeric-field" type="text" inputmode="numeric" value="60" autocomplete="off">
               <div class="steppers">
-                <button id="fps-up" type="button" aria-label="Increase FPS">+</button>
-                <button id="fps-down" type="button" aria-label="Decrease FPS">−</button>
+                <button id="fps-up" type="button" aria-label="Increase FPS" title="Right-click or hold to increase subtick">+</button>
+                <button id="fps-down" type="button" aria-label="Decrease FPS" title="Right-click or hold to decrease subtick">−</button>
               </div>
             </div>
           </div>

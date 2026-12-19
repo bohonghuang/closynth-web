@@ -7,6 +7,7 @@ export interface Settings {
   speedMilli: number;
   sampleRate: number;
   fps: number;
+  subtick: number;
   resampler: string;
   piano: boolean;
   oscilloscope: boolean;
@@ -14,7 +15,7 @@ export interface Settings {
 }
 
 export const defaults: Readonly<Settings> = {
-  speedMilli: 1000, sampleRate: 32000, fps: 60, resampler: 'nearest', piano: true, oscilloscope: false, waveform: 'channel',
+  speedMilli: 1000, sampleRate: 32000, fps: 60, subtick: 1, resampler: 'nearest', piano: true, oscilloscope: false, waveform: 'channel',
 };
 
 export function activeWaveform(settings: Settings): WaveformMode | undefined {

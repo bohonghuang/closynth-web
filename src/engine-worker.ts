@@ -92,9 +92,10 @@ function attach(request: Extract<Request, { type: 'attachAudio' }>) {
   lastEpoch = epoch;
   const grid = visualGrid = new VisualGrid(state.settings.sampleRate, state.settings.fps);
   let measuredSince = performance.now();
-  let renderedSlices = 0;
+  let renderedFrames = 0;
   let actualFps = 0;
-  audioEpoch = new AudioEpoch(port, frameSize, state.settings.fps, state.settings.sampleRate, deviceRate, {
+  const { fps, subtick, sampleRate } = state.settings;
+  audioEpoch = new AudioEpoch(port, frameSize, Math.min(fps * subtick, sampleRate), sampleRate, deviceRate, {
     render: (pcm, expired) => {
       for (const [channel, note] of pianoNotes) {
         if (note?.release) pianoNotes.set(channel, null);
@@ -108,7 +109,7 @@ function attach(request: Extract<Request, { type: 'attachAudio' }>) {
       return engine.renderInto(pcm, state.phase === 'SYNTH', heldKeys.size !== 0 || pianoNotes.size !== 0, capture);
     },
     slice: (start, end, expired) => {
-      renderedSlices++;
+      renderedFrames += 1 / state.settings.subtick;
       if (grid.coversTick(end) && !expired) {
         publishEventErrors();
         const snapshot = captureSnapshot();
@@ -124,8 +125,8 @@ function attach(request: Extract<Request, { type: 'attachAudio' }>) {
     health: (sourceFrame, underrunFrames, peak) => {
       const now = performance.now();
       if (now - measuredSince >= 1000) {
-        actualFps = Math.round(1000 * renderedSlices / (now - measuredSince));
-        renderedSlices = 0;
+        actualFps = Math.round(1000 * renderedFrames / (now - measuredSince));
+        renderedFrames = 0;
         measuredSince = now;
       }
       post({ type: 'health', sessionId, epoch, sourceFrame, underrunFrames, peak, actualFps });

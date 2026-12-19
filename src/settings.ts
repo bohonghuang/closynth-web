@@ -1,5 +1,6 @@
 import { element } from './dom.ts';
 import { defaults, type Settings } from './protocol.ts';
+import { secondaryAction } from './secondary-action.ts';
 
 type NumericKey = 'speedMilli' | 'sampleRate' | 'fps';
 const rates = [8000, 11025, 13379, 22050, 32000, 32768, 44100, 48000, 96000];
@@ -19,6 +20,7 @@ export class SettingsControls {
   private readonly fieldsets = ['settings', 'settings-inline'].map(id => element<HTMLFieldSetElement>(id));
   private actualFps = 0;
   private readonly fpsInput = element<HTMLInputElement>('fps');
+  private readonly subtick = element<HTMLOutputElement>('subtick');
   private readonly resampler = element<HTMLSelectElement>('resampler');
   private readonly piano = element<HTMLInputElement>('piano-enabled');
   private readonly oscilloscope = element<HTMLInputElement>('oscilloscope-enabled');
@@ -29,7 +31,7 @@ export class SettingsControls {
   constructor(private readonly change: (settings: Settings) => void) {
     fields.forEach((field, i) => {
       const input = this.inputs[i];
-      const buttons = [-1, 1].map(delta => element(`${field.id}-${delta < 0 ? 'down' : 'up'}`));
+      const buttons = [-1, 1].map(delta => element<HTMLButtonElement>(`${field.id}-${delta < 0 ? 'down' : 'up'}`));
       const readValue = () => {
         const text = input.value.trim();
         const numeric = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text) ? Number(text) : NaN;
@@ -48,9 +50,13 @@ export class SettingsControls {
       });
       input.addEventListener('keydown', event => { if (event.key === 'Enter') commit(); });
       buttons.forEach((button, i) => {
+        const delta = i === 0 ? -1 : 1;
+        if (field.key === 'fps') secondaryAction(button, () => {
+          const subtick = Math.max(1, this.settings.subtick + delta);
+          if (subtick !== this.settings.subtick) this.change({ ...this.settings, subtick });
+        });
         button.addEventListener('click', () => {
           const current = field.key === 'fps' ? this.settings.fps : readValue();
-          const delta = i === 0 ? -1 : 1;
           const next = field.step ? current + delta * field.step
             : delta < 0 ? rates.reduce<number>((lower, rate) => rate < current ? rate : lower, field.min)
               : rates.find(rate => rate > current) ?? field.max;
@@ -111,6 +117,7 @@ export class SettingsControls {
         input.value = this.numericText(field.key, document.activeElement === input);
       }
     });
+    if (old.subtick !== settings.subtick) this.subtick.value = `×${settings.subtick}`;
     this.resampler.value = settings.resampler;
     this.piano.checked = settings.piano;
     this.oscilloscope.checked = settings.oscilloscope;

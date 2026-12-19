@@ -1,6 +1,6 @@
 (in-package #:closynth-web)
 
-(defstruct settings rate fps speed resampler)
+(defstruct settings rate fps subtick speed resampler)
 (defstruct track-view
   track events (position -1) (timer 0) (duration 0) (event-serial 0)
   (preview -1) rows catalog (width 16))
@@ -31,11 +31,15 @@
                   (or (closynth-cli:find-resampler-class name)
                       (error "Unknown resampler ~A" name)))))
     (make-settings :rate (js:get object "sampleRate") :fps (js:get object "fps")
+                   :subtick (js:get object "subtick")
                    :speed (js:get object "speedMilli") :resampler class)))
+
+(defun settings-render-interval (settings)
+  (/ (* (settings-fps settings) (settings-subtick settings))))
 
 (defmacro with-build-settings ((settings) &body body)
   `(let ((*sample-rate* (settings-rate ,settings))
-         (*render-interval* (/ (settings-fps ,settings)))
+         (*render-interval* (settings-render-interval ,settings))
          (closynth-cli:*resampler-override* (settings-resampler ,settings)))
      ,@body))
 
@@ -254,7 +258,7 @@
 (defun configure (object)
   (let* ((session *session*) (new (read-settings object))
          (rate (settings-rate new))
-         (size (render-buffer-size rate (/ (settings-fps new)))))
+         (size (render-buffer-size rate (settings-render-interval new))))
     (unless (= size (session-frame-size session))
       (let ((left (make-array size :element-type 'single-float :initial-element 0.0))
             (right (make-array size :element-type 'single-float :initial-element 0.0)))

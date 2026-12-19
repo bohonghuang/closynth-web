@@ -7,7 +7,7 @@ const romPath = process.env.ROM || new URL('../../../vgmplay/ROM/pokeemerald.gba
 const module = await WebAssembly.compile(await readFile(new URL('../../dist/engine/closynth.wasm', import.meta.url)));
 const rom = await readFile(romPath);
 const bytes = rom.buffer.slice(rom.byteOffset, rom.byteOffset + rom.byteLength);
-const settings = { speedMilli: 1000, sampleRate: 32000, fps: 60, resampler: 'nearest' };
+const settings = { speedMilli: 1000, sampleRate: 32000, fps: 60, subtick: 1, resampler: 'nearest' };
 const engine = () => loadSync(module).exports;
 
 // Two note-ons use a Game Freak DPCM sample that parses but cannot play.
