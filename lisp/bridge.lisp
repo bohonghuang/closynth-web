@@ -19,16 +19,6 @@
 (defvar *session* nil)
 (defvar *libraries* (make-hash-table))
 (defvar *next-library* 0)
-(defvar *event-errors* nil)
-
-(defmethod event-emit :around ((event event-note-on) target)
-  (declare (ignore event target))
-  (if *event-errors*
-      (handler-case (call-next-method)
-        (error (condition)
-          (vector-push-extend condition *event-errors*)
-          nil))
-      (call-next-method)))
 
 (defun read-settings (object)
   (let* ((name (js:get object "resampler"))
@@ -51,7 +41,7 @@
 (defmacro with-live-settings ((session &optional synth) &body body)
   `(let* ((settings (session-settings ,session))
           (*sample-rate* (settings-rate settings))
-          (*event-errors* (session-event-errors ,session))
+          (closynth-cli:*event-errors* (session-event-errors ,session))
           (*render-interval* (/ (session-frame-size ,session) *sample-rate*))
           (*tick-interval* (* *render-interval* (/ (settings-speed settings) 1000)))
           (closynth-cli:*player* (session-player ,session))
