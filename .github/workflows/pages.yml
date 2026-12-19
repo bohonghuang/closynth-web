@@ -40,12 +40,11 @@ jobs:
             exit 1
           fi
           projects="$QUICKLISP_HOME/local-projects"
-          mkdir -p "$projects"
           for repo in closynth closynth-cli closynth.nintendo closynth.cgb closynth.agb closynth.nitro closynth.citrus closynth.midi closynth.tracker cl-gbs cl-sm83 cl-nitro cl-sappy cl-psf cl-xm cl-s3m cl-it cl-mod cl-mo3; do
             git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
               clone --depth 1 "https://github.com/bohonghuang/$repo.git" "$projects/$repo"
           done
-          for repo in cl-nintendo-ware cl-smf cl-sf2 array-spops binstruct parsonic buffered-streams cliff cl-minimp3 cl-stb-vorbis; do
+          for repo in cl-nintendo-ware cl-smf cl-sf2 array-spops binstruct binstruct-plus parsonic buffered-streams cliff cl-minimp3 cl-stb-vorbis; do
             git clone --depth 1 "https://github.com/bohonghuang/$repo.git" "$projects/$repo"
           done
 
