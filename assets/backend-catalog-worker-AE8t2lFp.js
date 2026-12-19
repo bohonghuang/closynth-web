@@ -1,0 +1,1 @@
+function o(s){return s instanceof Error?s.message:String(s)}const t=self;t.onmessage=async({data:{module:s,hostUrl:e}})=>{try{const{loadSync:a}=await import(e);t.postMessage({formats:a(s).exports.backendFormats()})}catch(a){t.postMessage({error:o(a)})}};
