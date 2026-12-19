@@ -96,7 +96,7 @@ h2 { font-size: 1rem; color: var(--accent); }
 #play[data-mode="SYNTH"] { color: #ffd766; }
 #play:not([data-mode="PLAY"]) .pause-icon, #play[data-mode="PLAY"] .play-icon { display: none; }
 #playlist-add { margin-inline-start: auto; }
-#file-sources {
+#file-sources, #song-sources {
   position-area: block-end span-inline-end;
   position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
   margin: .25rem 0;
@@ -106,8 +106,8 @@ h2 { font-size: 1rem; color: var(--accent); }
   border: 1px solid var(--edge);
   border-radius: .5rem;
 }
-#file-sources:popover-open { display: grid; gap: .25rem; }
-#file-sources button { text-align: start; }
+#file-sources:popover-open, #song-sources:popover-open { display: grid; gap: .25rem; }
+#file-sources button, #song-sources button { text-align: start; }
 #file-dialog, #song-dialog {
   inline-size: min(30rem, calc(100% - 2rem));
   padding: 1rem;
@@ -160,6 +160,7 @@ h2 { font-size: 1rem; color: var(--accent); }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; min-height: 2.65rem; padding: 0 .65rem; gap: .5rem; border-bottom: 1px solid var(--edge); }
 .panel-heading button { margin-block: .2rem; }
 .channel-metrics { display: flex; align-items: center; gap: .4rem; }
+#channel-filter { inline-size: 1.75rem; block-size: 1.75rem; min-block-size: 0; margin: 0; padding: 0; }
 .empty { padding: .7rem; color: var(--dim); }
 .playlist-backdrop { position: fixed; inset: 0; z-index: 2; background: #080610b8; }
 .playlist {
@@ -191,7 +192,9 @@ h2 { font-size: 1rem; color: var(--accent); }
 .playlist-play { display: flex; align-items: center; flex: 1; gap: .45rem; text-align: start; background: transparent; border-color: transparent; padding-inline: .25rem; }
 .playlist-play svg { flex: none; inline-size: 23px; block-size: 23px; color: var(--accent); }
 .library-icon path { fill: #36254c; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; }
-.library-icon text { fill: currentColor; text-anchor: middle; font: 700 8px system-ui, sans-serif; }
+.playlist-play .library-icon { inline-size: 28px; block-size: 28px; }
+.library-icon rect { fill: #493165; }
+.library-icon text { fill: #ead5ff; text-anchor: middle; font: 700 7.5px system-ui, sans-serif; }
 .song-icon path { fill: currentColor; }
 .branch-songs { padding: 0 .3rem .35rem 1.85rem; }
 .song-row { position: relative; background: var(--layer); border: 1px solid var(--edge); }

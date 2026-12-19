@@ -334,7 +334,6 @@ async function editPlaylist(command: PlaylistCommand) {
       }
     } else if (command.type === 'selectSong') {
       panels.releasePianos();
-      await audio.unlock();
     }
     if (pending?.id === id) send(command, id);
   } catch (error) {

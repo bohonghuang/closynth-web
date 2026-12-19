@@ -127,7 +127,7 @@
           <h2 id="channels-title">Channels</h2>
           <div class="channel-metrics">
             <button id="channel-filter" class="icon-button" type="button" aria-label="Show only channels with live voices" title="Show only channels with live voices" aria-pressed="false" aria-controls="channels">
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
             </button>
             <span class="metrics"><b id="live-voices">0</b> live voices</span>
           </div>
@@ -178,12 +178,15 @@
         </div>
       </form>
     </dialog>
+    <div id="song-sources" popover>
+      <button id="song-local" type="button">From local files…</button>
+      <button id="song-lisp" type="button">From Lisp expression…</button>
+    </div>
+    <input id="song-file" type="file" aria-label="Choose song files" multiple hidden>
     <dialog id="song-dialog" aria-labelledby="song-heading">
       <form id="song-form">
         <h2 id="song-heading">Add songs</h2>
-        <input id="song-file" type="file" aria-label="Choose song files" multiple hidden>
-        <button id="song-local" type="button">From local files…</button>
-        <label for="song-source">Or enter a Lisp expression</label>
+        <label for="song-source">Lisp expression</label>
         <textarea id="song-source" rows="3" placeholder='(1 2 "BGM_TITLE")' aria-describedby="song-help" required autofocus></textarea>
         <p id="song-help">Use a single song or a list of songs. Songs are added in order.</p>
         <p id="song-error" role="alert" hidden></p>

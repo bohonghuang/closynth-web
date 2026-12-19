@@ -16,11 +16,18 @@ function icon(path: string) {
 }
 
 function libraryIcon(name: string) {
-  const svg = icon('M5 2h9l5 5v15H5z M14 2v5h5');
+  const svg = icon('M4 2h10l5 5v15H4z M14 2v5h5');
   svg.classList.add('library-icon');
+  const badge = document.createElementNS(svgNamespace, 'rect');
+  badge.setAttribute('x', '4');
+  badge.setAttribute('y', '10');
+  badge.setAttribute('width', '18');
+  badge.setAttribute('height', '11');
+  badge.setAttribute('rx', '2');
+  svg.append(badge);
   const text = document.createElementNS(svgNamespace, 'text');
-  text.setAttribute('x', '12');
-  text.setAttribute('y', '17');
+  text.setAttribute('x', '13');
+  text.setAttribute('y', '18.5');
   const extensionStart = name.lastIndexOf('.') + 1;
   text.textContent = name.slice(extensionStart, extensionStart + 3).toUpperCase();
   svg.append(text);
@@ -83,7 +90,7 @@ export class Playlist {
   private readonly songSource = element<HTMLTextAreaElement>('song-source');
   private readonly songError = element('song-error');
   private readonly songSubmit = element<HTMLButtonElement>('song-submit');
-  private readonly songLocal = element<HTMLButtonElement>('song-local');
+  private readonly songSources = element('song-sources');
   private readonly branches = new Map<number, Branch>();
   private targetLibrary = 0;
   private selected: HTMLButtonElement | undefined;
@@ -109,13 +116,21 @@ export class Playlist {
       this.filter();
       this.savedScroll = this.scroll.scrollTop = 0;
     });
-    this.songLocal.addEventListener('click', () => this.songFile.click());
+    element('song-local').addEventListener('click', () => {
+      this.songSources.hidePopover();
+      this.songFile.click();
+    });
+    element('song-lisp').addEventListener('click', () => {
+      this.songSources.hidePopover();
+      this.songForm.reset();
+      this.setSongError('');
+      this.dialog.showModal();
+    });
     element('song-cancel').addEventListener('click', () => this.dialog.close());
     this.songFile.addEventListener('change', () => {
       const files = Array.from(this.songFile.files ?? []);
       this.songFile.value = '';
       if (!files.length) return;
-      this.dialog.close();
       this.edit({ type: 'appendSongFiles', library: this.targetLibrary, files });
     });
     this.songForm.addEventListener('submit', event => {
@@ -169,7 +184,8 @@ export class Playlist {
   setBusy(busy: boolean): void {
     if (busy === this.busy) return;
     this.busy = busy;
-    this.addButton.disabled = this.songSubmit.disabled = this.songLocal.disabled = busy;
+    this.addButton.disabled = this.songSubmit.disabled = busy;
+    if (busy) this.songSources.hidePopover();
     for (const button of this.list.querySelectorAll<HTMLButtonElement>('button:not(.branch-toggle)')) {
       button.disabled = busy;
     }
@@ -217,10 +233,8 @@ export class Playlist {
     const add = iconButton(`Add songs to ${name}`, 'M12 5v14M5 12h14', () => {
       this.targetLibrary = id;
       element('song-heading').textContent = `Add songs to ${name}`;
-      this.songForm.reset();
-      this.setSongError('');
-      this.dialog.showModal();
     });
+    add.setAttribute('popovertarget', this.songSources.id);
     const remove = iconButton(`Remove library ${name}`, 'm6 6 12 12M18 6 6 18',
       () => this.edit({ type: 'removeLibrary', library: id }));
     play.disabled = add.disabled = remove.disabled = this.busy;
@@ -235,7 +249,7 @@ export class Playlist {
   private addSong(branch: Branch, library: number, { id, name }: SongInfo) {
     const item = document.createElement('li');
     item.className = 'song-row';
-    const note = icon('M9 5v12a3 3 0 1 1-2-2.83V5l13-3v12a3 3 0 1 1-2-2.83V7z');
+    const note = icon('M8 5L21 2v13.5a3.5 3 0 1 1-2-2.7V7L10 9v9.5a3.5 3 0 1 1-2-2.7z');
     note.classList.add('song-icon');
     const play = playButton(name, note, () => this.edit({ type: 'selectSong', library, song: id }));
     const remove = iconButton(`Remove song ${name}`, 'm6 6 12 12M18 6 6 18',

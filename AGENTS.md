@@ -8,7 +8,7 @@ ROMs are opened locally through the file picker or drag-and-drop. Do not upload 
 
 Use **+** beside **Playlist** to add local files or open a single HTTP(S) URL. Remote files are fetched by the browser and require CORS permission from the source. A local selection or drop can contain multiple recognized music libraries, or one recognized library with song files. In the latter case, the song files replace the library's built-in list in selection order. Multiple libraries mixed with song files are rejected.
 
-Each library keeps its own list. Use its **+** to append local song files or a single Lisp value or list of song values. Clicking a library plays its first song, or the backend default if the list is empty. Clicking a song again restarts it. Removing the playing library or song stops playback. Search matches both library and song names and shows the parent of every matching song.
+Each library keeps its own list. Use its **+** to append local song files or a single Lisp value or list of song values. Clicking a library plays its first song, or the backend default if the list is empty. Clicking a song again resets it to the beginning. Selecting a library or song starts playback only if playback was already running. Removing the playing library or song stops playback. Search matches both library and song names and shows the parent of every matching song.
 
 ## Architecture
 

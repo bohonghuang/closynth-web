@@ -203,10 +203,11 @@ async function control(request: Exclude<Request, { type: 'addLibraries' }>) {
       catalogs.clear();
       frameSize = size;
       state.selection = { library: request.library, song };
-      state.phase = 'PLAY';
+      const wasPlaying = state.phase === 'PLAY';
+      state.phase = wasPlaying ? 'PLAY' : 'STOP';
       state.ended = false;
       publishEventErrors(true);
-      audio = 'replace';
+      audio = wasPlaying ? 'replace' : 'detach';
       capture = true;
       break;
     }
