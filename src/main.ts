@@ -3,7 +3,8 @@ import { element } from './dom.ts';
 import { stagePianoNote, type PendingPianoNotes } from './piano-input.ts';
 import { Panels } from './panels.ts';
 import { desktop, Playlist } from './playlist.ts';
-import { activeWaveform, defaults, reason, type BackendFormat, type Command, type Request, type Snapshot, type State, type WorkerMessage } from './protocol.ts';
+import { activeWaveform, defaults, reason, type BackendFormat, type Command, type PlaylistCommand,
+  type Request, type Snapshot, type State, type WorkerMessage } from './protocol.ts';
 import { SettingsControls } from './settings.ts';
 import { VisualTimeline } from './visual-clock.ts';
 import { secondaryAction } from './secondary-action.ts';
@@ -28,7 +29,6 @@ const urlForm = element<HTMLFormElement>('file-url-form');
 const urlOpen = element<HTMLButtonElement>('file-url-open');
 const urlError = element('file-url-error');
 let download: AbortController | undefined;
-const filename = element<HTMLButtonElement>('filename');
 const alert = element('error');
 const phase = element('phase');
 const play = element<HTMLButtonElement>('play');
@@ -42,10 +42,9 @@ const settings = element<HTMLFieldSetElement>('settings');
 let worker: Worker | undefined;
 let sessionId = 0;
 let requestId = 0;
-let openingLabel = '';
-let loaded = false;
-let pending: { id: number; type: Command['type'] } | undefined;
-let state: State = { phase: 'STOP', ended: false, draining: false, selected: 0, settings: { ...defaults } };
+let engineReady = false;
+let pending: { id: number; type: Command['type']; playlist?: true } | undefined;
+let state: State = { phase: 'STOP', ended: false, draining: false, selection: null, settings: { ...defaults } };
 let epochCounter = 0;
 let activeEpoch = 0;
 let audioStarted = false;
@@ -59,7 +58,7 @@ type PianoCommand = Extract<Command, { type: 'pianoNote' }>;
 let pianoStartup: PendingPianoNotes | undefined;
 
 function playPiano(channel: number, note: PianoCommand['note']) {
-  if (!loaded || state.draining) return;
+  if (!state.selection || state.draining) return;
   if (pianoStartup) { stagePianoNote(pianoStartup, channel, note); return; }
   if (state.phase === 'PLAY' || state.phase === 'SYNTH' || pending?.type === 'synth') {
     if (activeEpoch && audio.suspended && note) {
@@ -79,10 +78,7 @@ const panels = new Panels({ channel: (action, index) => send({ type: 'setChannel
   close: index => send({ type: 'closeTrack', index }),
   piano: playPiano,
   waveformWidth: width => send({ type: 'waveformWidth', width }) });
-const playlist = new Playlist(index => {
-  playlist.setError('');
-  structural({ type: 'selectSong', index });
-});
+const playlist = new Playlist(command => { void editPlaylist(command); });
 const controls = new SettingsControls(settings => structural({ type: 'configure', settings }));
 
 function showError(text: string) {
@@ -91,13 +87,13 @@ function showError(text: string) {
 }
 
 function updateControls() {
-  const idle = loaded && !pending;
+  const idle = !!state.selection && !pending;
   const live = state.phase === 'PLAY' || state.phase === 'SYNTH';
   const suspended = live && activeEpoch !== 0 && audio.suspended;
   play.disabled = !idle || (state.draining && !suspended);
   controls.setEnabled(idle && !state.draining);
   panels.setBusy(!idle);
-  playlist.setBusy(!idle);
+  playlist.setBusy(!!pending);
   const action = state.phase === 'SYNTH' ? 'Exit Synth' : suspended ? 'Resume audio' : live ? 'Pause' : 'Play';
   play.dataset.mode = suspended && state.phase !== 'SYNTH' ? 'PAUSE' : state.phase;
   play.setAttribute('aria-label', action);
@@ -129,8 +125,7 @@ eventErrors.addEventListener('beforetoggle', event => {
 });
 
 function structural(message: Command) {
-  if (!loaded || pending) return;
-  if (message.type === 'selectSong') panels.releasePianos();
+  if (!state.selection || pending) return;
   showError('');
   const id = ++requestId;
   pending = { id, type: message.type };
@@ -139,7 +134,7 @@ function structural(message: Command) {
 }
 
 async function transport(type: 'play' | 'pause' | 'synth') {
-  if (!loaded || pending) return;
+  if (!state.selection || pending) return;
   if (type === 'pause') {
     panels.releasePianos();
     detachAudio(true);
@@ -189,9 +184,9 @@ function audioFailed(epoch: number, message: string) {
   panels.releasePianos();
   detachAudio();
   showError(message);
-  if (loaded) {
+  if (state.selection) {
     const id = ++requestId;
-    pending = { id, type: 'pause' };
+    if (!pending?.playlist) pending = { id, type: 'pause' };
     send({ type: 'pause' }, id);
   }
   updateControls();
@@ -208,16 +203,6 @@ function attachAudio() {
     pending = { id, type: 'attachAudio' };
     send({ type: 'attachAudio', epoch, port, deviceRate }, id, [port]);
   } catch (error) { audioFailed(epoch, `Cannot connect audio: ${reason(error)}`); }
-}
-
-function failOpen(error: string) {
-  pending = undefined;
-  worker?.terminate();
-  worker = undefined;
-  filename.textContent = 'No file...';
-  filename.title = 'Open file';
-  showError(`Cannot open ${openingLabel}: ${error}`);
-  updateControls();
 }
 
 function restoreCatalogs(snapshot: Snapshot) {
@@ -256,20 +241,19 @@ function workerMessage(message: WorkerMessage) {
     return;
   }
   if (message.epoch !== undefined && message.epoch !== activeEpoch) return;
-  const command = pending?.id === message.requestId ? pending.type : undefined;
-  if (command) pending = undefined;
+  const completed = pending?.id === message.requestId ? pending : undefined;
+  const command = completed?.type;
+  if (completed) pending = undefined;
   if (message.type === 'error') {
-    if (command === 'open') failOpen(message.reason);
-    else {
-      if (message.epoch !== undefined) {
-        detachAudio();
-        state = { ...state, phase: 'PAUSE', draining: false };
-      }
-      if (command === 'attachAudio') audioFailed(activeEpoch, message.reason);
-      if (command === 'selectSong') playlist.setError(message.reason);
-      showError(message.reason);
-      updateControls();
+    if (message.epoch !== undefined) {
+      detachAudio();
+      state = { ...state, phase: 'PAUSE', draining: false };
     }
+    if (command === 'attachAudio') audioFailed(activeEpoch, message.reason);
+    if (command === 'appendSongExpression') playlist.finishExpression(message.reason);
+    else if (completed?.playlist) playlist.setError(message.reason);
+    else showError(message.reason);
+    updateControls();
     return;
   }
   const mode = activeWaveform(message.settings);
@@ -278,81 +262,91 @@ function workerMessage(message: WorkerMessage) {
   if (waveformChanged || message.settings.piano !== state.settings.piano) {
     panels.setVisualizer(message.settings.piano, mode);
   }
+  if (state.selection && !message.selection) {
+    catalogs.clear();
+    panels.clear();
+  }
   state = message;
   if (message.audio === 'detach') {
     panels.releasePianos();
     detachAudio(state.phase === 'PAUSE');
   }
   if (message.audio === 'replace' && pending?.type !== 'pause') attachAudio();
-  if (message.opened) {
-    loaded = true;
-    filename.textContent = filename.title = message.opened.name;
-    playlist.setSongs(message.opened.songs);
-    controls.setOptions(message.opened.resamplers);
+  if (message.playlist) {
+    playlist.apply(message.playlist);
+    if (message.playlist.resamplers && !engineReady) {
+      engineReady = true;
+      controls.setOptions(message.playlist.resamplers);
+    }
   }
+  if (command === 'appendSongExpression') playlist.finishExpression();
   if (command === 'selectSong') {
     panels.resetScroll();
     playlist.close();
   }
-  playlist.setSelected(state.selected);
+  playlist.setSelected(state.selection);
   controls.apply(state.settings);
   if (message.snapshot) panels.apply(message.snapshot, state.settings.speedMilli);
   updateControls();
 }
 
 function workerFailed(event: ErrorEvent) {
-  const message = event.message || 'The synthesis worker crashed';
-  if (!loaded) { failOpen(message); return; }
   detachAudio();
   pending = undefined;
-  loaded = false;
+  engineReady = false;
   pianoStartup = undefined;
   panels.releasePianos();
   worker?.terminate();
   worker = undefined;
   eventErrors.hidePopover();
   showEventErrorCount(0);
-  state = { ...state, phase: 'STOP', ended: false, draining: false };
-  showError(`${message}. Reopen the file to continue.`);
-  updateControls();
-}
-
-async function openFiles(files: File[]) {
-  if (!files.length) return;
-  const session = ++sessionId;
-  pianoStartup = undefined;
-  detachAudio();
-  worker?.terminate();
-  worker = undefined;
-  eventErrors.hidePopover();
-  showEventErrorCount(0);
-  loaded = false;
   catalogs.clear();
-  openingLabel = files.length === 1 ? files[0].name : `${files.length} files`;
-  filename.textContent = filename.title = `Opening ${openingLabel}…`;
-  showError('');
   panels.clear();
-  playlist.setSongs([]);
-  state = { phase: 'STOP', ended: false, draining: false, selected: 0, settings: { ...defaults } };
+  playlist.clear();
+  state = { phase: 'STOP', ended: false, draining: false, selection: null, settings: { ...defaults } };
   panels.setVisualizer(defaults.piano, undefined);
   controls.apply(state.settings, true);
   controls.setOptions([defaults.resampler]);
+  const message = `${event.message || 'The synthesis worker crashed'}. Add the libraries again to continue.`;
+  playlist.setError(message);
+  showError(message);
+  updateControls();
+}
+
+async function editPlaylist(command: PlaylistCommand) {
+  if (pending) { playlist.setError('Wait for the current action to finish.'); return; }
+  playlist.setError('');
+  showError('');
   const id = ++requestId;
-  pending = { id, type: 'open' };
+  pending = { id, type: command.type, playlist: true };
   updateControls();
   try {
-    const module = await compileEngine();
-    if (session !== sessionId) return;
-    const next = new Worker(new URL('./engine-worker.ts', import.meta.url), { type: 'module' });
-    worker = next;
-    next.addEventListener('message', ({ data }: MessageEvent<WorkerMessage>) => {
-      if (worker === next) workerMessage(data);
-    });
-    next.addEventListener('error', event => { if (worker === next) workerFailed(event); });
-    send({ type: 'open', module, hostUrl, files, settings: state.settings }, id);
+    if (command.type === 'addLibraries') {
+      if (!engineReady) command.bootstrap = { module: await compileEngine(), hostUrl };
+      if (!worker) {
+        const next = new Worker(new URL('./engine-worker.ts', import.meta.url), { type: 'module' });
+        worker = next;
+        sessionId++;
+        next.addEventListener('message', ({ data }: MessageEvent<WorkerMessage>) => {
+          if (worker === next) workerMessage(data);
+        });
+        next.addEventListener('error', event => { if (worker === next) workerFailed(event); });
+      }
+    } else if (command.type === 'selectSong') {
+      panels.releasePianos();
+      await audio.unlock();
+    }
+    if (pending?.id === id) send(command, id);
   } catch (error) {
-    if (session === sessionId) failOpen(reason(error));
+    if (pending?.id !== id) return;
+    pending = undefined;
+    playlist.setError(reason(error));
+    updateControls();
   }
+}
+
+function openFiles(files: File[]) {
+  if (files.length) void editPlaylist({ type: 'addLibraries', files });
 }
 
 function showSettings(open: boolean) {
@@ -523,7 +517,7 @@ urlForm.addEventListener('submit', async event => {
   try {
     const file = await downloadFile(fileUrl.value.trim(), job.signal);
     if (download === job) {
-      void openFiles([file]);
+      openFiles([file]);
       closeFileDialog();
     }
   } catch (error) {
@@ -536,7 +530,7 @@ urlForm.addEventListener('submit', async event => {
 fileInput.addEventListener('change', () => {
   const files = Array.from(fileInput.files ?? []);
   fileInput.value = '';
-  void openFiles(files);
+  openFiles(files);
 });
 window.addEventListener('dragover', event => {
   if (event.dataTransfer?.types.includes('Files')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; }
@@ -547,12 +541,12 @@ window.addEventListener('drop', event => {
   event.preventDefault();
   const items = Array.from(data.items).filter(item => item.kind === 'file');
   if (items.some(item => item.webkitGetAsEntry()?.isDirectory)) {
-    showError('Open music files, not directories');
+    playlist.setError('Open music files, not directories');
     return;
   }
   const files = Array.from(data.files);
   if (!files.length) return;
-  void openFiles(files);
+  openFiles(files);
   if (fileDialog.open) closeFileDialog();
 });
 

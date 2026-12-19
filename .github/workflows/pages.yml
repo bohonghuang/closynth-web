@@ -78,7 +78,7 @@ jobs:
           npm run build
           touch dist/.nojekyll
 
-      - name: Smoke-test playback and ordered inputs
+      - name: Smoke-test playback and editable playlist libraries
         run: |
           projects="$QUICKLISP_HOME/local-projects"
           PSF_FIXTURES="$projects/cl-psf/test/data" node tools/test/playback-smoke.mjs \

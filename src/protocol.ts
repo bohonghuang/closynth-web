@@ -29,11 +29,15 @@ export interface WaveformFrame {
   traces: Float32Array<ArrayBuffer>;
 }
 
-export interface OpenResult {
-  name: string;
-  songs: string[];
-  resamplers: string[];
-  frameSize: number;
+export interface SongInfo { id: number; name: string }
+export interface LibraryInfo extends SongInfo { songs: SongInfo[] }
+export interface Selection { library: number; song: number }
+
+export interface PlaylistUpdate {
+  libraries?: LibraryInfo[];
+  removed?: number;
+  error?: string;
+  resamplers?: string[];
 }
 
 export type KeyWords = [number, number, number, number];
@@ -77,8 +81,14 @@ export interface BackendFormat {
 
 export interface Engine {
   backendFormats(): BackendFormat[];
-  openFiles(files: { name: string; bytes: ArrayBuffer }[], settings: Settings): OpenResult;
-  selectSong(index: number): void;
+  addLibraries(files: MusicFile[], settings: Settings): { libraries: LibraryInfo[]; errors: string[] };
+  appendSongFiles(library: number, files: MusicFile[]): LibraryInfo;
+  appendSongExpression(library: number, source: string): LibraryInfo;
+  removeLibrary(library: number): void;
+  removeSong(library: number, song: number): LibraryInfo;
+  selectSong(library: number, song: number, settings: Settings): { song: number; frameSize: number };
+  clearPlayer(): void;
+  resamplers(): string[];
   resetSong(): void;
   configure(settings: Settings): number;
   enterSynth(): void;
@@ -96,10 +106,17 @@ export interface Engine {
   waveforms(mode: WaveformKind, width: number): Float32Array<ArrayBuffer>;
 }
 
-export type Command =
-  | { type: 'open'; module: WebAssembly.Module; hostUrl: string; files: File[]; settings: Settings }
+export interface MusicFile { name: string; bytes: ArrayBuffer }
+
+export type PlaylistCommand =
+  | { type: 'addLibraries'; files: File[]; bootstrap?: { module: WebAssembly.Module; hostUrl: string } }
+  | { type: 'appendSongFiles'; library: number; files: File[] }
+  | { type: 'appendSongExpression'; library: number; source: string }
+  | { type: 'removeLibrary'; library: number }
+  | ({ type: 'removeSong' | 'selectSong' } & Selection);
+
+export type Command = PlaylistCommand
   | { type: 'play' | 'pause' | 'synth' }
-  | { type: 'selectSong'; index: number }
   | { type: 'configure'; settings: Settings }
   | { type: 'waveformWidth'; width: number }
   | { type: 'setChannel'; action: ChannelAction; index: number }
@@ -116,13 +133,13 @@ export interface State {
   phase: Phase;
   ended: boolean;
   draining: boolean;
-  selected: number;
+  selection: Selection | null;
   settings: Settings;
 }
 
 export type WorkerMessage = { sessionId: number } & (
   | ({ type: 'state'; requestId: number | null; audio: 'keep' | 'replace' | 'detach'; epoch?: number;
-       opened?: OpenResult; snapshot?: Snapshot } & State)
+       playlist?: PlaylistUpdate; snapshot?: Snapshot } & State)
   | { type: 'error'; requestId: number | null; reason: string; epoch?: number }
   | { type: 'eventErrors'; count: number; list?: { view: number; reset: boolean; messages: string[] } }
   | { type: 'snapshot'; epoch: number; frame: number; snapshot: Snapshot }

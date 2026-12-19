@@ -1,30 +1,97 @@
 import { element } from './dom.ts';
+import type { LibraryInfo, PlaylistCommand, PlaylistUpdate, Selection, SongInfo } from './protocol.ts';
 
 export const desktop = matchMedia('(min-width: 768px) and (min-height: 560px)');
+
+const svgNamespace = 'http://www.w3.org/2000/svg';
+
+function icon(path: string) {
+  const svg = document.createElementNS(svgNamespace, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const shape = document.createElementNS(svgNamespace, 'path');
+  shape.setAttribute('d', path);
+  svg.append(shape);
+  return svg;
+}
+
+function libraryIcon(name: string) {
+  const svg = icon('M5 2h9l5 5v15H5z M14 2v5h5');
+  svg.classList.add('library-icon');
+  const text = document.createElementNS(svgNamespace, 'text');
+  text.setAttribute('x', '12');
+  text.setAttribute('y', '17');
+  const extensionStart = name.lastIndexOf('.') + 1;
+  text.textContent = name.slice(extensionStart, extensionStart + 3).toUpperCase();
+  svg.append(text);
+  return svg;
+}
+
+function iconButton(label: string, path: string, action: () => void) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'icon-button';
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  button.append(icon(path));
+  button.addEventListener('click', action);
+  return button;
+}
+
+function playButton(name: string, svg: SVGSVGElement, play: () => void) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'playlist-play';
+  button.title = name;
+  const label = document.createElement('span');
+  label.className = 'truncate';
+  label.textContent = name;
+  button.append(svg, label);
+  button.addEventListener('click', play);
+  return button;
+}
 
 interface SongRow {
   match: string;
   item: HTMLLIElement;
-  button: HTMLButtonElement;
+  play: HTMLButtonElement;
 }
+
+interface Branch extends SongRow {
+  list: HTMLOListElement;
+  toggle: HTMLButtonElement;
+  expanded: boolean;
+  songs: Map<number, SongRow>;
+}
+
+type Edit = Exclude<PlaylistCommand, { type: 'addLibraries' }>;
 
 export class Playlist {
   private readonly panel = element('playlist');
   private readonly toggle = element<HTMLButtonElement>('playlist-toggle');
   private readonly closeButton = element<HTMLButtonElement>('playlist-close');
+  private readonly addButton = element<HTMLButtonElement>('playlist-add');
   private readonly backdrop = element('playlist-backdrop');
   private readonly search = element<HTMLInputElement>('search');
   private readonly error = element('playlist-error');
   private readonly empty = element('playlist-empty');
-  private readonly list = element('songs');
+  private readonly list = element('libraries');
   private readonly scroll = this.list.parentElement!;
-  private rows: SongRow[] = [];
-  private selected = -1;
+  private readonly dialog = element<HTMLDialogElement>('song-dialog');
+  private readonly songFile = element<HTMLInputElement>('song-file');
+  private readonly songForm = element<HTMLFormElement>('song-form');
+  private readonly songSource = element<HTMLTextAreaElement>('song-source');
+  private readonly songError = element('song-error');
+  private readonly songSubmit = element<HTMLButtonElement>('song-submit');
+  private readonly songLocal = element<HTMLButtonElement>('song-local');
+  private readonly branches = new Map<number, Branch>();
+  private targetLibrary = 0;
+  private selected: HTMLButtonElement | undefined;
   private busy = false;
   private opened = false;
   private savedScroll = 0;
 
-  constructor(select: (index: number) => void) {
+  constructor(private readonly edit: (command: Edit) => void) {
     this.toggle.addEventListener('click', () => {
       if (this.opened) {
         this.close();
@@ -38,57 +105,85 @@ export class Playlist {
     this.closeButton.addEventListener('click', () => this.close());
     this.backdrop.addEventListener('click', () => this.close());
     desktop.addEventListener('change', () => this.close(false));
-    this.search.addEventListener('input', () => this.filter());
-    this.list.addEventListener('click', event => {
-      const button = (event.target as Element).closest<HTMLButtonElement>('button[data-index]');
-      if (!button || this.busy) return;
-      const index = Number(button.dataset.index);
-      if (index === this.selected) this.close();
-      else select(index);
+    this.search.addEventListener('input', () => {
+      this.filter();
+      this.savedScroll = this.scroll.scrollTop = 0;
+    });
+    this.songLocal.addEventListener('click', () => this.songFile.click());
+    element('song-cancel').addEventListener('click', () => this.dialog.close());
+    this.songFile.addEventListener('change', () => {
+      const files = Array.from(this.songFile.files ?? []);
+      this.songFile.value = '';
+      if (!files.length) return;
+      this.dialog.close();
+      this.edit({ type: 'appendSongFiles', library: this.targetLibrary, files });
+    });
+    this.songForm.addEventListener('submit', event => {
+      event.preventDefault();
+      this.setSongError('');
+      this.edit({ type: 'appendSongExpression', library: this.targetLibrary, source: this.songSource.value });
     });
     this.updateDrawer();
   }
 
-  setSongs(songs: string[]): void {
-    this.close(false);
-    this.selected = -1;
-    this.search.value = '';
-    this.setError('');
-    const items = document.createDocumentFragment();
-    this.rows = songs.map((song, index) => {
-      const item = document.createElement('li');
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'song truncate';
-      button.textContent = song;
-      button.title = song;
-      button.dataset.index = String(index);
-      button.disabled = this.busy;
-      item.append(button);
-      items.append(item);
-      return { match: song.toLowerCase(), item, button };
-    });
-    this.list.replaceChildren(items);
-    this.search.disabled = songs.length === 0;
+  apply(update: PlaylistUpdate): void {
+    if (update.removed !== undefined) {
+      this.branches.get(update.removed)?.item.remove();
+      this.branches.delete(update.removed);
+    }
+    for (const library of update.libraries ?? []) {
+      const branch = this.branches.get(library.id) ?? this.addBranch(library);
+      const ids = new Set(library.songs.map(song => song.id));
+      for (const [id, song] of branch.songs) {
+        if (ids.has(id)) continue;
+        song.item.remove();
+        branch.songs.delete(id);
+      }
+      for (const song of library.songs) {
+        if (!branch.songs.has(song.id)) this.addSong(branch, library.id, song);
+      }
+    }
+    this.search.disabled = this.branches.size === 0;
+    if (!this.branches.size) this.search.value = '';
+    if (update.error !== undefined) this.setError(update.error);
     this.filter();
   }
 
-  setSelected(index: number): void {
-    if (index === this.selected) return;
-    this.rows[this.selected]?.button.removeAttribute('aria-current');
-    this.selected = index;
-    this.rows[index]?.button.setAttribute('aria-current', 'true');
+  clear(): void {
+    this.branches.clear();
+    this.list.replaceChildren();
+    this.setSelected(null);
+    this.dialog.close();
+    this.apply({});
+  }
+
+  setSelected(selection: Selection | null): void {
+    const branch = selection && this.branches.get(selection.library);
+    const next = selection && branch ? (selection.song < 0 ? branch.play : branch.songs.get(selection.song)?.play) : undefined;
+    if (next === this.selected) return;
+    this.selected?.removeAttribute('aria-current');
+    this.selected = next;
+    next?.setAttribute('aria-current', 'true');
   }
 
   setBusy(busy: boolean): void {
     if (busy === this.busy) return;
     this.busy = busy;
-    for (const { button } of this.rows) button.disabled = busy;
+    this.addButton.disabled = this.songSubmit.disabled = this.songLocal.disabled = busy;
+    for (const button of this.list.querySelectorAll<HTMLButtonElement>('button:not(.branch-toggle)')) {
+      button.disabled = busy;
+    }
   }
 
   setError(reason: string): void {
     this.error.textContent = reason;
-    this.error.hidden = reason === '';
+    this.error.hidden = !reason;
+  }
+
+  finishExpression(error = ''): void {
+    if (!error) this.dialog.close();
+    else if (this.dialog.open) this.setSongError(error);
+    else this.setError(error);
   }
 
   close(restoreFocus = true): void {
@@ -97,6 +192,58 @@ export class Playlist {
     this.opened = false;
     this.updateDrawer();
     if (wasOpen && restoreFocus && !desktop.matches) this.toggle.focus();
+  }
+
+  private setSongError(error: string): void {
+    this.songError.textContent = error;
+    this.songError.hidden = !error;
+  }
+
+  private addBranch({ id, name }: LibraryInfo): Branch {
+    const item = document.createElement('li');
+    item.className = 'library';
+    const row = document.createElement('div');
+    row.className = 'library-row';
+    const list = document.createElement('ol');
+    list.className = 'branch-songs';
+    list.id = `library-songs-${id}`;
+    const toggle = iconButton(`Toggle songs in ${name}`, 'm5 9 7 7 7-7', () => {
+      branch.expanded = !branch.expanded;
+      this.filter();
+    });
+    toggle.classList.add('branch-toggle');
+    toggle.setAttribute('aria-controls', list.id);
+    const play = playButton(name, libraryIcon(name), () => this.edit({ type: 'selectSong', library: id, song: -1 }));
+    const add = iconButton(`Add songs to ${name}`, 'M12 5v14M5 12h14', () => {
+      this.targetLibrary = id;
+      element('song-heading').textContent = `Add songs to ${name}`;
+      this.songForm.reset();
+      this.setSongError('');
+      this.dialog.showModal();
+    });
+    const remove = iconButton(`Remove library ${name}`, 'm6 6 12 12M18 6 6 18',
+      () => this.edit({ type: 'removeLibrary', library: id }));
+    play.disabled = add.disabled = remove.disabled = this.busy;
+    row.append(toggle, play, add, remove);
+    item.append(row, list);
+    this.list.append(item);
+    const branch: Branch = { match: name.toLowerCase(), item, play, list, toggle, expanded: true, songs: new Map() };
+    this.branches.set(id, branch);
+    return branch;
+  }
+
+  private addSong(branch: Branch, library: number, { id, name }: SongInfo) {
+    const item = document.createElement('li');
+    item.className = 'song-row';
+    const note = icon('M9 5v12a3 3 0 1 1-2-2.83V5l13-3v12a3 3 0 1 1-2-2.83V7z');
+    note.classList.add('song-icon');
+    const play = playButton(name, note, () => this.edit({ type: 'selectSong', library, song: id }));
+    const remove = iconButton(`Remove song ${name}`, 'm6 6 12 12M18 6 6 18',
+      () => this.edit({ type: 'removeSong', library, song: id }));
+    play.disabled = remove.disabled = this.busy;
+    item.append(play, remove);
+    branch.list.append(item);
+    branch.songs.set(id, { match: name.toLowerCase(), item, play });
   }
 
   private updateDrawer(): void {
@@ -109,13 +256,23 @@ export class Playlist {
   private filter(): void {
     const query = this.search.value.trim().toLowerCase();
     let hasMatch = false;
-    for (const row of this.rows) {
-      const matches = row.match.includes(query);
-      row.item.hidden = !matches;
-      hasMatch ||= matches;
+    for (const branch of this.branches.values()) {
+      const nameMatches = branch.match.includes(query);
+      let childMatches = false;
+      for (const row of branch.songs.values()) {
+        const matches = nameMatches || row.match.includes(query);
+        row.item.hidden = !matches;
+        childMatches ||= matches;
+      }
+      branch.item.hidden = !nameMatches && !childMatches;
+      hasMatch ||= !branch.item.hidden;
+      const searching = !!query && childMatches;
+      const expanded = childMatches && (searching || branch.expanded);
+      branch.list.hidden = !expanded;
+      branch.toggle.disabled = !branch.songs.size || searching;
+      branch.toggle.setAttribute('aria-expanded', String(expanded));
     }
-    this.empty.textContent = this.rows.length ? 'No matching songs' : 'No file open';
+    this.empty.textContent = this.branches.size ? 'No matching libraries or songs' : 'No music libraries';
     this.empty.hidden = hasMatch;
-    this.savedScroll = this.scroll.scrollTop = 0;
   }
 }

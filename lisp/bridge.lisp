@@ -8,12 +8,17 @@
 (defun make-event-errors ()
   (make-array 0 :adjustable t :fill-pointer 0))
 
+(defstruct song id name value)
+(defstruct library name constructor songs (next-song 0))
+
 (defstruct session
-  player constructor songs (selected 0) settings frame-size storage left right
+  player library song settings frame-size storage left right
   frozen-tracks track-views channel-class channel-slots channel-fields
   (column-chars 16) (disabled (make-hash-table)) (event-errors (make-event-errors)))
 
 (defvar *session* nil)
+(defvar *libraries* (make-hash-table))
+(defvar *next-library* 0)
 (defvar *event-errors* nil)
 
 (defmethod event-emit :around ((event event-note-on) target)
@@ -169,13 +174,12 @@
                     maximize (track-view-width view) into width
                   finally (return (max 16 width)))))))
 
-(defun install-player (session player selected)
+(defun install-player (session player)
   (let* ((storage (map 'vector (lambda (ear) (audio-source-coerce ear 'f32-pcm-source))
                        (player-source player)))
          (left (pcm-source-sample-data (aref storage 0)))
          (right (pcm-source-sample-data (aref storage 1))))
     (setf (session-player session) player
-          (session-selected session) selected
           (session-storage session) storage
           (session-left session) left (session-right session) right
           (session-frame-size session) (length left)
@@ -190,56 +194,141 @@
     (refresh-tracks session)))
 
 (defun resolve-inputs (files)
-  (let (backend library library-name playlist)
+  (let (libraries songs)
     (dotimes (index (js:get files "length"))
       (let* ((file (js:get files index))
-             (name (js:get file "name"))
-             (type (closynth-cli.backends:detect-backend name)))
-        (cond (type
-               (when backend
-                 (error "Multiple backend inputs: ~A and ~A. Choose exactly one." library-name name))
-               (setf backend type library file library-name name))
-              (t (push file playlist)))))
-    (unless backend
-      (error "No recognized backend input. Choose a supported file."))
-    (values backend library library-name (nreverse playlist))))
+             (backend (closynth-cli.backends:detect-backend (js:get file "name"))))
+        (if backend (push (cons backend file) libraries) (push file songs))))
+    (unless libraries
+      (error "No recognized backend input. Choose a supported library."))
+    (when (and songs (rest libraries))
+      (error "Multiple music libraries cannot be mixed with song files. Add them separately."))
+    (values (nreverse libraries) (nreverse songs))))
 
 (defun file-octets (file)
   (js:to-octets (js:get file "bytes")))
 
-(defun open-files (files options)
-  (multiple-value-bind (backend library name playlist) (resolve-inputs files)
-    (let* ((settings (read-settings options))
-           (session (make-session :settings settings))
-           (input (file-octets library))
-           (explicit-songs (map 'vector #'file-octets playlist)))
+(defun file-song (library file)
+  (make-song :id (incf (library-next-song library))
+             :name (js:get file "name") :value (file-octets file)))
+
+(defun library-info (id library)
+  (js:object "id" id "name" (library-name library)
+             "songs" (map 'vector (lambda (song)
+                                    (js:object "id" (song-id song) "name" (song-name song)))
+                          (library-songs library))))
+
+(defun find-library (id)
+  (or (gethash id *libraries*) (error "Music library no longer exists")))
+
+(defun load-library (backend file files)
+  (let* ((name (js:get file "name"))
+         (package (find-package (format nil "CLOSYNTH.~A" backend)))
+         (symbol (and package (find-symbol (format nil "~A-PLAYER-CONSTRUCTOR" backend) package))))
+    ;; MAKE-PLAYER calls this factory and immediately invokes its closure.
+    ;; Load independently so libraries without a usable default song can be added.
+    (unless (and symbol (fboundp symbol)) (error "Backend ~A is unavailable" backend))
+    (multiple-value-bind (constructor discovered) (funcall symbol (file-octets file))
+      (let ((library (make-library :name name :constructor constructor)))
+        (setf (library-songs library)
+              (if files
+                  (mapcar (lambda (file) (file-song library file)) files)
+                  (mapcar (lambda (value)
+                            (make-song :id (incf (library-next-song library))
+                                       :name (song-label value) :value value))
+                          discovered)))
+        library))))
+
+(defun add-libraries (files options)
+  (multiple-value-bind (inputs songs) (resolve-inputs files)
+    (let ((settings (read-settings options)) loaded errors)
       (with-build-settings (settings)
-        (multiple-value-bind (player constructor discovered-songs)
-            (if playlist
-                (make-player backend input :song (aref explicit-songs 0))
-                (make-player backend input))
-          (setf (session-constructor session) constructor
-                (session-songs session) (if playlist explicit-songs (coerce discovered-songs 'vector)))
-          (install-player session player 0)
-          (setf *session* session)
-          (js:object "name" name
-                     "songs" (cond (playlist (map 'vector (lambda (file) (js:get file "name")) playlist))
-                                   (discovered-songs (map 'vector #'song-label discovered-songs))
-                                   (t (vector name)))
-                     "resamplers" (coerce (cons "auto" (closynth-cli:cli-resampler-classes)) 'vector)
-                     "frameSize" (session-frame-size session)))))))
+        (loop for (backend . file) in inputs do
+          (handler-case
+              (let* ((library (load-library backend file songs))
+                     (id (incf *next-library*)))
+                (push (library-info id library) loaded)
+                (setf (gethash id *libraries*) library))
+            (error (condition)
+              (push (format nil "~A: ~A" (js:get file "name") condition) errors)))))
+      (js:object "libraries" (coerce (nreverse loaded) 'vector)
+                 "errors" (coerce (nreverse errors) 'vector)))))
 
-(defun select-song (index)
-  (let* ((session *session*) (settings (session-settings session))
-         (songs (session-songs session)) (constructor (session-constructor session))
-         (player (with-build-settings (settings)
-                   (if (plusp (length songs)) (funcall constructor :song (aref songs index))
-                       (funcall constructor)))))
-    (unless (= index (session-selected session)) (clear-event-errors))
-    (install-player session player index)
-    nil))
+(defun append-song-files (id files)
+  (let ((library (find-library id)))
+    (setf (library-songs library)
+          (nconc (library-songs library)
+                 (loop for index below (js:get files "length")
+                       collect (file-song library (js:get files index)))))
+    (library-info id library)))
 
-(defun reset-song () (select-song (session-selected *session*)))
+(defun read-song-expression (source)
+  (with-standard-io-syntax
+    (let ((*read-eval* nil)
+          (*package* (find-package :closynth-web))
+          (end-of-input (gensym)))
+      (multiple-value-bind (value end) (read-from-string source nil end-of-input)
+        (when (eq value end-of-input) (error "Enter a Lisp song expression"))
+        (unless (eq (read-from-string source nil end-of-input :start end) end-of-input)
+          (error "Enter one Lisp expression; wrap multiple songs in a list"))
+        (let ((songs (alexandria:ensure-list value)))
+          (unless (list-length songs) (error "Expected a non-circular list of songs"))
+          songs)))))
+
+(defun append-song-expression (id source)
+  (let* ((library (find-library id))
+         (*print-circle* t)
+         (songs (mapcar (lambda (value)
+                          (make-song :id (incf (library-next-song library))
+                                     :name (song-label value) :value value))
+                        (read-song-expression source))))
+    (setf (library-songs library) (nconc (library-songs library) songs))
+    (library-info id library)))
+
+(defun remove-library (id)
+  (remhash id *libraries*)
+  nil)
+
+(defun remove-song (id song-id)
+  (let ((library (find-library id)))
+    (setf (library-songs library) (delete song-id (library-songs library) :key #'song-id))
+    (library-info id library)))
+
+(defun build-song (library song settings)
+  (with-build-settings (settings)
+    (let ((constructor (library-constructor library)))
+      (if song (funcall constructor :song (song-value song)) (funcall constructor)))))
+
+(defun select-song (id song-id options)
+  (let* ((library (find-library id))
+         (song (if (minusp song-id) (first (library-songs library))
+                   (or (find song-id (library-songs library) :key #'song-id)
+                       (error "Song no longer exists"))))
+         (settings (read-settings options))
+         (player (build-song library song settings))
+         (session (or *session* (make-session))))
+    (unless (and (eq library (session-library session)) (eq song (session-song session)))
+      (setf (session-event-errors session) (make-event-errors)))
+    (setf (session-library session) library
+          (session-song session) song
+          (session-settings session) settings)
+    (install-player session player)
+    (setf *session* session)
+    (js:object "song" (if song (song-id song) -1) "frameSize" (session-frame-size session))))
+
+(defun reset-song ()
+  (let ((session *session*))
+    (install-player session (build-song (session-library session) (session-song session)
+                                        (session-settings session))))
+  nil)
+
+(defun clear-player ()
+  (setf *session* nil)
+  (reset-scope)
+  nil)
+
+(defun resamplers ()
+  (coerce (cons "auto" (closynth-cli:cli-resampler-classes)) 'vector))
 
 (defun event-error-count ()
   (length (session-event-errors *session*)))
@@ -448,7 +537,13 @@
          (sort (alexandria:hash-table-keys groups) #'string<))))
 
 (js:export "backendFormats" #'backend-formats)
-(js:export "openFiles" #'open-files)
+(js:export "addLibraries" #'add-libraries)
+(js:export "appendSongFiles" #'append-song-files)
+(js:export "appendSongExpression" #'append-song-expression)
+(js:export "removeLibrary" #'remove-library)
+(js:export "removeSong" #'remove-song)
+(js:export "clearPlayer" #'clear-player)
+(js:export "resamplers" #'resamplers)
 (js:export "selectSong" #'select-song)
 (js:export "resetSong" #'reset-song)
 (js:export "configure" #'configure)

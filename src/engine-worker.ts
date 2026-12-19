@@ -2,7 +2,7 @@
 import { AudioEpoch } from './audio-clock.ts';
 import { stagePianoNote, type PendingPianoNotes } from './piano-input.ts';
 import { activeWaveform, defaults, reason, waveformModes,
-  type Engine, type OpenResult, type Request, type State, type WorkerMessage } from './protocol.ts';
+  type Engine, type PlaylistUpdate, type Request, type State, type WorkerMessage } from './protocol.ts';
 import { VisualGrid } from './visual-clock.ts';
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
@@ -11,7 +11,7 @@ let engine: Engine;
 const catalogs = new Map<number, string[]>();
 let frameSize = 0;
 let waveformWidth = 0;
-let state: State = { phase: 'STOP', ended: false, draining: false, selected: 0, settings: { ...defaults } };
+const state: State = { phase: 'STOP', ended: false, draining: false, selection: null, settings: { ...defaults } };
 let audioEpoch: AudioEpoch | undefined;
 let visualGrid: VisualGrid | undefined;
 let awaitingAudio = false;
@@ -31,11 +31,11 @@ function post(message: WorkerMessage) { scope.postMessage(message); }
 function live() { return state.phase === 'PLAY' || state.phase === 'SYNTH'; }
 
 function publishEventErrors(reset = false) {
-  const count = engine.eventErrorCount();
+  const count = state.selection ? engine.eventErrorCount() : 0;
   if (!reset && count === reportedEventErrors) return;
   const view = eventErrorView;
   const list = view === undefined ? undefined : {
-    view, reset, messages: engine.eventErrorMessages(reset ? 0 : reportedEventErrors),
+    view, reset, messages: state.selection ? engine.eventErrorMessages(reset ? 0 : reportedEventErrors) : [],
   };
   post({ type: 'eventErrors', sessionId, count, list });
   reportedEventErrors = count;
@@ -59,27 +59,38 @@ function captureSnapshot() {
 }
 
 function publish(requestId: number | null, audio: 'keep' | 'replace' | 'detach', capture: boolean,
-                 opened?: OpenResult, epoch?: number) {
-  post({ type: 'state', sessionId, requestId, audio, ...state, epoch,
-    ...(capture ? { snapshot: captureSnapshot() } : {}), ...(opened ? { opened } : {}) });
+                 playlist?: PlaylistUpdate, epoch?: number) {
+  post({ type: 'state', sessionId, requestId, audio, ...state, epoch, playlist,
+    ...(capture ? { snapshot: captureSnapshot() } : {}) });
 }
 
-// The copied host comes from the deployment's runtime asset URL.
-async function open(request: Extract<Request, { type: 'open' }>) {
+function readFiles(files: File[]) {
+  return Promise.all(files.map(async file => ({ name: file.name, bytes: await file.arrayBuffer() })));
+}
+
+async function addLibraries(request: Extract<Request, { type: 'addLibraries' }>) {
   sessionId = request.sessionId;
-  try {
-    const { loadSync } = await import(/* @vite-ignore */ request.hostUrl) as {
+  if (!engine && request.bootstrap) {
+    // The copied host comes from the deployment's runtime asset URL.
+    const { loadSync } = await import(/* @vite-ignore */ request.bootstrap.hostUrl) as {
       loadSync(module: WebAssembly.Module): { exports: Engine };
     };
-    const files = await Promise.all(request.files.map(async file => ({ name: file.name, bytes: await file.arrayBuffer() })));
-    engine = loadSync(request.module).exports;
-    const opened = engine.openFiles(files, request.settings);
-    state.settings = request.settings;
-    frameSize = opened.frameSize;
-    publish(request.requestId, 'detach', true, opened);
-  } catch (error) {
-    post({ type: 'error', sessionId, requestId: request.requestId, reason: reason(error) });
+    engine = loadSync(request.bootstrap.module).exports;
   }
+  const { libraries, errors } = engine.addLibraries(await readFiles(request.files), state.settings);
+  publish(request.requestId, 'keep', false, { libraries, error: errors.join('\n'), resamplers: engine.resamplers() });
+}
+
+function clearPlayer() {
+  detach();
+  pianoNotes.clear();
+  heldKeys.clear();
+  catalogs.clear();
+  engine.clearPlayer();
+  state.selection = null;
+  state.phase = 'STOP';
+  state.ended = false;
+  publishEventErrors(true);
 }
 
 function attach(request: Extract<Request, { type: 'attachAudio' }>) {
@@ -152,10 +163,11 @@ function attach(request: Extract<Request, { type: 'attachAudio' }>) {
   });
 }
 
-function control(request: Exclude<Request, { type: 'open' }>) {
+async function control(request: Exclude<Request, { type: 'addLibraries' }>) {
   const id = request.requestId;
   let audio: 'keep' | 'replace' | 'detach' = 'keep';
   let capture = false;
+  let playlist: PlaylistUpdate | undefined;
   switch (request.type) {
     case 'play': {
       if (state.draining) break;
@@ -185,19 +197,37 @@ function control(request: Exclude<Request, { type: 'open' }>) {
       state.ended = false;
       break;
     case 'selectSong': {
-      if (request.index === state.selected) break;
-      const wasPlaying = state.phase === 'PLAY';
-      releasePiano();
-      engine.selectSong(request.index);
-      detach();
-      state.selected = request.index;
-      state.phase = wasPlaying ? 'PLAY' : 'STOP';
+      const { song, frameSize: size } = engine.selectSong(request.library, request.song, state.settings);
+      pianoNotes.clear();
+      heldKeys.clear();
+      catalogs.clear();
+      frameSize = size;
+      state.selection = { library: request.library, song };
+      state.phase = 'PLAY';
       state.ended = false;
       publishEventErrors(true);
-      audio = wasPlaying ? 'replace' : 'detach';
+      audio = 'replace';
       capture = true;
       break;
     }
+    case 'appendSongFiles':
+      playlist = { libraries: [engine.appendSongFiles(request.library, await readFiles(request.files))] };
+      break;
+    case 'appendSongExpression':
+      playlist = { libraries: [engine.appendSongExpression(request.library, request.source)] };
+      break;
+    case 'removeLibrary':
+      engine.removeLibrary(request.library);
+      playlist = { removed: request.library };
+      if (state.selection?.library === request.library) { clearPlayer(); audio = 'detach'; }
+      break;
+    case 'removeSong':
+      playlist = { libraries: [engine.removeSong(request.library, request.song)] };
+      if (state.selection?.library === request.library && state.selection.song === request.song) {
+        clearPlayer();
+        audio = 'detach';
+      }
+      break;
     case 'configure': {
       const rateChanged = request.settings.sampleRate !== state.settings.sampleRate;
       const fpsChanged = request.settings.fps !== state.settings.fps;
@@ -227,7 +257,7 @@ function control(request: Exclude<Request, { type: 'open' }>) {
       return;
     case 'clearEventErrors':
       eventErrorView = undefined;
-      engine.clearEventErrors();
+      if (state.selection) engine.clearEventErrors();
       publishEventErrors();
       return;
     case 'closeTrack':
@@ -249,14 +279,13 @@ function control(request: Exclude<Request, { type: 'open' }>) {
       break;
   }
   if (audio === 'replace') { detach(); awaitingAudio = true; }
-  publish(id, audio, capture);
+  publish(id, audio, capture, playlist);
 }
 
 scope.addEventListener('message', ({ data }: MessageEvent<Request>) => {
-  if (data.type === 'open') { void open(data); return; }
-  if (data.sessionId !== sessionId || !engine) return;
-  try { control(data); }
-  catch (error) {
+  if (data.type !== 'addLibraries' && (data.sessionId !== sessionId || !engine)) return;
+  const job = data.type === 'addLibraries' ? addLibraries(data) : control(data);
+  void job.catch(error => {
     post({ type: 'error', sessionId, requestId: data.requestId, reason: reason(error) });
-  }
+  });
 });

@@ -10,6 +10,12 @@ const bytes = rom.buffer.slice(rom.byteOffset, rom.byteOffset + rom.byteLength);
 const settings = { speedMilli: 1000, sampleRate: 32000, fps: 60, subtick: 1, resampler: 'nearest' };
 const engine = () => loadSync(module).exports;
 
+function addLibrary(player, input, options = settings) {
+  const { libraries, errors } = player.addLibraries([input], options);
+  assert.deepEqual(errors, []);
+  return libraries[0];
+}
+
 // Two note-ons use a Game Freak DPCM sample that parses but cannot play.
 function compressedSampleRom() {
   const image = new Uint8Array(0x740);
@@ -57,7 +63,8 @@ function readTraces(player, mode, width = 552) {
 
 function waveformPlayer(keys, length, loop, options = settings, levels) {
   const player = engine();
-  const { frameSize } = player.openFiles([{ name: 'scope.gba', bytes: waveformRom(length, loop, levels) }], options);
+  const library = addLibrary(player, { name: 'scope.gba', bytes: waveformRom(length, loop, levels) }, options);
+  const { frameSize } = player.selectSong(library.id, -1, options);
   const pcm = new Float32Array(frameSize * 2);
   player.jumpTrack(0, 0, true);
   for (const key of keys) assert.equal(player.noteOn(0, key, 1), true);
@@ -139,13 +146,13 @@ for (const [env, name, song] of [
   test(`${name}: ${song} at 32000 Hz / nearest`, { skip: !process.env[env] }, async t => {
     const file = await readFile(process.env[env]);
     const player = engine();
-    const opened = player.openFiles([{ name, bytes: file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) }], settings);
-    const index = opened.songs.findIndex(label => label === song || label === `SEQ_${song}`);
-    assert.ok(index >= 0);
-    assert.equal(opened.frameSize, 533);
-    player.selectSong(index);
+    const library = addLibrary(player, { name, bytes: file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) });
+    const selected = library.songs.find(entry => entry.name === song || entry.name === `SEQ_${song}`);
+    assert.ok(selected);
+    const { frameSize } = player.selectSong(library.id, selected.id, settings);
+    assert.equal(frameSize, 533);
     const initial = player.snapshot(-1);
-    const pcm = new Float32Array(2 * opened.frameSize);
+    const pcm = new Float32Array(2 * frameSize);
     let peak = 0;
     let elapsed = 0;
     const blocks = 240;
@@ -172,14 +179,15 @@ for (const [env, name, song] of [
       assert.deepEqual(reset.tracks.map(row => row.index), initial.tracks.map(row => row.index));
     }
     assert.ok(peak > 0, 'expected audible PCM');
-    const budget = blocks * opened.frameSize / settings.sampleRate * 1000;
+    const budget = blocks * frameSize / settings.sampleRate * 1000;
     t.diagnostic(`${budget.toFixed(0)} ms audio in ${elapsed.toFixed(1)} ms (${(budget / elapsed).toFixed(2)}× realtime)`);
   });
 }
 
 test('playback advances past failed note-ons and retains messages until dismissed or a different song opens', () => {
   const player = engine();
-  const { frameSize } = player.openFiles([{ name: 'dpcm.gba', bytes: compressedSampleRom() }], settings);
+  const library = addLibrary(player, { name: 'dpcm.gba', bytes: compressedSampleRom() });
+  const { frameSize } = player.selectSong(library.id, -1, settings);
   const pcm = new Float32Array(frameSize * 2);
   const count = () => player.eventErrorCount();
   assert.equal(count(), 0);
@@ -201,19 +209,19 @@ test('playback advances past failed note-ons and retains messages until dismisse
   assert.deepEqual(player.eventErrorMessages(0), []);
   player.jumpTrack(0, 2, true);
   assert.equal(count(), 1);
-  player.selectSong(1);
+  player.selectSong(library.id, library.songs[1].id, settings);
   assert.equal(count(), 0);
 });
 
 test('real ROM, transport state, channel overrides and output rate changes', () => {
   const player = engine();
-  const opened = player.openFiles([{ name: 'pokeemerald.gba', bytes }], settings);
-  assert.equal(opened.songs[0], '0');
-  const song = opened.songs.indexOf('390');
-  assert.ok(song >= 0);
-  assert.ok(opened.resamplers.includes('nearest'));
-  assert.equal(opened.frameSize, 533);
-  player.selectSong(song);
+  const library = addLibrary(player, { name: 'pokeemerald.gba', bytes });
+  assert.equal(library.songs[0].name, '0');
+  const song = library.songs.find(entry => entry.name === '390');
+  assert.ok(song);
+  assert.ok(player.resamplers().includes('nearest'));
+  const { frameSize } = player.selectSong(library.id, song.id, settings);
+  assert.equal(frameSize, 533);
   const first = player.snapshot(4);
   assert.ok(first.tracks.length > 0);
   const program = first.channelFields.indexOf('program');
@@ -299,15 +307,16 @@ test('real ROM, transport state, channel overrides and output rate changes', () 
 
 test('manual piano notes use channel instruments, velocity and note-off', () => {
   const player = engine();
-  const opened = player.openFiles([{ name: 'pokeemerald.gba', bytes }], settings);
-  const song = opened.songs.indexOf('390');
-  const pcm = new Float32Array(opened.frameSize * 2);
+  const library = addLibrary(player, { name: 'pokeemerald.gba', bytes });
+  const song = library.songs.find(entry => entry.name === '390');
+  const { frameSize } = player.selectSong(library.id, song.id, settings);
+  const pcm = new Float32Array(frameSize * 2);
   const key = 60;
   const channel = 1;
   const sounding = () => !!(player.snapshot(0).channels[channel].keys[key >>> 5] & (1 << (key & 31)));
 
   function audition(velocity) {
-    player.selectSong(song);
+    player.selectSong(library.id, song.id, settings);
     const events = player.snapshot(-1).tracks.find(track => track.index === channel).rows;
     player.jumpTrack(channel, events.indexOf('PROGRAM-CHANGE'), true);
     assert.equal(player.noteOn(channel, key, velocity), true);
@@ -329,6 +338,9 @@ test('manual piano notes use channel instruments, velocity and note-off', () => 
 });
 
 test('empty and unknown files do not open', () => {
-  assert.throws(() => engine().openFiles([{ name: 'empty.gba', bytes: new ArrayBuffer(0) }], settings));
-  assert.throws(() => engine().openFiles([{ name: 'valid.unknown', bytes }], settings), /No recognized backend input/);
+  const player = engine();
+  const result = player.addLibraries([{ name: 'empty.gba', bytes: new ArrayBuffer(0) }], settings);
+  assert.deepEqual(result.libraries, []);
+  assert.match(result.errors[0], /^empty\.gba:/);
+  assert.throws(() => player.addLibraries([{ name: 'valid.unknown', bytes }], settings), /No recognized backend input/);
 });
