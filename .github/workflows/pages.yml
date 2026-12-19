@@ -45,7 +45,7 @@ jobs:
             git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
               clone --depth 1 "https://github.com/bohonghuang/$repo.git" "$projects/$repo"
           done
-          for repo in cl-nintendo-ware cl-smf cl-sf2 array-spops binstruct parsonic buffered-streams cliff cl-minimp3 cl-stb-vorbis; do
+          for repo in cl-nintendo-ware cl-smf cl-sf2 array-spops binstruct binstruct-plus parsonic buffered-streams cliff cl-minimp3 cl-stb-vorbis; do
             git clone --depth 1 "https://github.com/bohonghuang/$repo.git" "$projects/$repo"
           done
 
