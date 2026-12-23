@@ -252,6 +252,8 @@ class ChannelRow {
   readonly waveform: WaveformCanvas;
   hasVoices = false;
   slot = -1;
+  idleBatch = 0;
+  idlePosition = 0;
   private layout?: VisualizerLayout;
   private readonly pick: HTMLButtonElement;
   private readonly voices = span('channel-extra');
@@ -475,6 +477,7 @@ export class Panels {
   private readonly waveformHeader = span('channel-extra visualizer-header', 'Oscilloscope');
   private readonly channelsEmpty = element('channels-empty');
   private readonly channelFilter = element<HTMLButtonElement>('channel-filter');
+  private readonly channelSort = element<HTMLButtonElement>('channel-sort');
   private readonly trackList = element('tracks');
   private readonly tracksEmpty = element('tracks-empty');
   private readonly trackScroll = element('track-scroll');
@@ -495,12 +498,19 @@ export class Panels {
   private readonly traceOffsets: number[] = [];
   private busy = false;
   private filterLive = false;
+  private sortLive = false;
+  private idleBatch = 0;
+  private channelLayoutDirty = true;
 
   constructor(private readonly actions: Actions) {
     this.channelFilter.addEventListener('click', () => {
       this.filterLive = !this.filterLive;
       pressed(this.channelFilter, this.filterLive);
-      if (!this.filterLive) this.clearChannelSlots();
+      this.updateChannelVisibility();
+    });
+    this.channelSort.addEventListener('click', () => {
+      this.sortLive = !this.sortLive;
+      pressed(this.channelSort, this.sortLive);
       this.updateChannelVisibility();
     });
     this.resize = new ResizeObserver((entries) => {
@@ -566,44 +576,57 @@ export class Panels {
   private clearChannelSlots(): void {
     for (const row of this.channelSlots) {
       row.slot = -1;
-      row.node.classList.remove('is-idle');
       row.node.remove();
     }
     this.channelSlots.length = 0;
   }
 
+  private updateChannelSlots(): void {
+    const slots = this.channelSlots;
+    while (slots.length && !slots[slots.length - 1].hasVoices) {
+      const idle = slots.pop()!;
+      idle.slot = -1;
+      if (!this.visualizers.has(idle.piano.canvas)) idle.node.remove();
+    }
+    for (const row of this.channels) {
+      if (!row.hasVoices || row.slot >= 0) continue;
+      let free = slots.length;
+      for (let i = 0; i < slots.length; i++) {
+        if (!slots[i].hasVoices && (free === slots.length || slots[i].idleBatch < slots[free].idleBatch)) free = i;
+      }
+      if (free < slots.length) {
+        const idle = slots[free];
+        idle.slot = -1;
+        if (!this.visualizers.has(idle.piano.canvas)) idle.node.remove();
+      }
+      row.slot = free;
+      slots[free] = row;
+    }
+  }
+
   private updateChannelVisibility(): void {
     const slots = this.channelSlots;
-    if (this.filterLive) {
-      let free = 0;
-      for (const row of this.channels) {
-        if (!row.hasVoices || row.slot >= 0) continue;
-        while (free < slots.length && slots[free].hasVoices) free++;
-        if (free < slots.length) {
-          const idle = slots[free];
-          idle.slot = -1;
-          idle.node.classList.remove('is-idle');
-          idle.node.remove();
-        }
-        row.slot = free;
-        slots[free++] = row;
-      }
-      while (slots.length && !slots[slots.length - 1].hasVoices) {
-        const idle = slots.pop()!;
-        idle.slot = -1;
-        idle.node.classList.remove('is-idle');
-        idle.node.remove();
-      }
-      for (const row of this.channels) if (row.slot < 0) row.node.remove();
-      for (const row of slots) row.node.classList.toggle('is-idle', !row.hasVoices);
+    for (const row of slots) if (!this.visualizers.has(row.piano.canvas)) row.node.hidden = !this.sortLive;
+    for (const row of this.channels) {
+      row.node.hidden = this.filterLive && (this.sortLive ? row.slot < 0 : !row.hasVoices);
     }
-    const visible = this.filterLive ? slots : this.channels;
+    let visible: readonly ChannelRow[] = this.channels;
+    if (this.sortLive) {
+      if (this.filterLive) visible = slots;
+      else {
+        // Keep the live prefix anchored; only the inactive suffix changes order.
+        const suffix = this.channels.filter(row => row.slot < 0);
+        suffix.sort((a, b) => b.idleBatch - a.idleBatch || a.idlePosition - b.idlePosition);
+        visible = slots.concat(suffix);
+      }
+    }
     let cursor = this.channelList.firstElementChild;
     for (const { node } of visible) {
+      while (cursor && cursor !== node && cursor.hasAttribute('hidden')) cursor = cursor.nextElementSibling;
       if (node === cursor) cursor = cursor.nextElementSibling;
       else this.channelList.insertBefore(node, cursor);
     }
-    const hasVisible = visible.length !== 0;
+    const hasVisible = visible.some(row => !row.node.hidden);
     if (this.channelsEmpty.hidden !== hasVisible) this.channelsEmpty.hidden = hasVisible;
     if (this.channelFields.hidden === hasVisible) this.channelFields.hidden = !hasVisible;
     if (!hasVisible) {
@@ -625,7 +648,10 @@ export class Panels {
         span('channel-extra', 'Voices'), ...this.fields.map(field => span('channel-extra', field.charAt(0).toUpperCase() + field.slice(1))));
       for (const row of this.channels) row.setFields(this.fields.length);
     }
+    let changed = this.channelLayoutDirty;
+    const batch = this.idleBatch + 1;
     if (!sameOrder(this.channels, snapshot.channels)) {
+      changed = true;
       const old = new Map(this.channelSlots.map(row => [row.index, row]));
       for (const row of this.channels) old.set(row.index, row);
       this.channels = snapshot.channels.map(({ index }) => {
@@ -646,6 +672,10 @@ export class Panels {
         if (!this.visualizers.delete(row.piano.canvas)) continue;
         this.visualizers.delete(row.waveform.canvas);
         row.piano.release();
+        if (row.hasVoices) {
+          row.idleBatch = batch;
+          row.idlePosition = row.slot;
+        }
         row.apply({ index: row.index, enabled: false, voiceCount: 0, keys: [0, 0, 0, 0], fields: [] }, false);
         row.waveform.clearWaveform();
         row.setBusy(true);
@@ -655,8 +685,23 @@ export class Panels {
     }
     let enabled = 0;
     for (const channel of snapshot.channels) if (channel.enabled && ++enabled === 2) break;
-    for (let i = 0; i < this.channels.length; i++) this.channels[i].apply(snapshot.channels[i], enabled === 1);
-    this.updateChannelVisibility();
+    for (let i = 0; i < this.channels.length; i++) {
+      const row = this.channels[i];
+      const channel = snapshot.channels[i];
+      const live = channel.voiceCount > 0;
+      if (live !== row.hasVoices) {
+        changed = true;
+        row.idleBatch = live ? 0 : batch;
+        row.idlePosition = live ? 0 : row.slot;
+      }
+      row.apply(channel, enabled === 1);
+    }
+    if (changed) {
+      this.idleBatch = batch;
+      this.channelLayoutDirty = false;
+      this.updateChannelSlots();
+      this.updateChannelVisibility();
+    }
     if (snapshot.waveform) this.drawWaveforms(snapshot.waveform);
 
     const width = Math.max(16, snapshot.columnChars);
@@ -702,6 +747,12 @@ export class Panels {
 
   resetScroll(): void {
     this.clearChannelSlots();
+    this.idleBatch = 0;
+    this.channelLayoutDirty = true;
+    for (const row of this.channels) {
+      row.hasVoices = false;
+      row.idleBatch = row.idlePosition = 0;
+    }
     this.channelScroll.scrollTo(0, 0);
     this.trackScroll.scrollTo(0, 0);
   }

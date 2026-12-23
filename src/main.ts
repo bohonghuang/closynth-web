@@ -266,6 +266,7 @@ function workerMessage(message: WorkerMessage) {
     catalogs.clear();
     panels.clear();
   }
+  if (state.ended && !message.ended && message.snapshot) panels.resetScroll();
   state = message;
   if (message.audio === 'detach') {
     panels.releasePianos();
