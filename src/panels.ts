@@ -717,6 +717,7 @@ export class Panels {
         row.setBusy(this.busy);
         return row;
       }, (row) => row.dispose());
+      this.trackList.style.setProperty('--track-count', String(this.tracks.length));
       this.tracksEmpty.hidden = this.tracks.length !== 0;
     }
     for (let i = 0; i < this.tracks.length; i++) this.tracks[i].apply(snapshot.tracks[i]);
