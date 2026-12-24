@@ -47,7 +47,7 @@ const recordActions = element('record-actions');
 const recordProgress = element<HTMLProgressElement>('record-progress');
 const recordStatus = element('record-status');
 const recordError = element('record-error');
-setupRecordingSteppers(recordForm);
+const setRecordingLayout = setupRecordingSteppers(recordForm);
 const eventErrorBadge = element<HTMLButtonElement>('event-error-badge');
 const eventErrors = element('event-errors');
 const eventErrorList = element('event-error-list');
@@ -674,6 +674,7 @@ function showVideoOptions() {
 }
 
 record.addEventListener('click', () => {
+  setRecordingLayout(desktop.matches);
   recordVideo.disabled = !supportsVideoExport();
   recordVideo.checked = !recordVideo.disabled;
   element('record-video-help').hidden = !recordVideo.disabled;

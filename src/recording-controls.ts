@@ -9,8 +9,9 @@ export function setupRecordingSteppers(form: HTMLFormElement) {
     const index = !Number.isFinite(area) ? 1 : direction === 1 ? boundary : (boundary < 0 ? resolutions.length : boundary) - 1;
     const next = resolutions[index];
     if (next) {
-      width.valueAsNumber = next[0];
-      height.valueAsNumber = next[1];
+      const landscape = width.valueAsNumber > height.valueAsNumber;
+      width.valueAsNumber = next[landscape ? 0 : 1];
+      height.valueAsNumber = next[landscape ? 1 : 0];
     }
   }
   for (const input of form.querySelectorAll<HTMLInputElement>('input[type=number]')) {
@@ -43,4 +44,12 @@ export function setupRecordingSteppers(form: HTMLFormElement) {
     input.before(editor);
     editor.append(input, steppers);
   }
+  let previousLayout: boolean | undefined;
+  return (landscape: boolean) => {
+    if (previousLayout === landscape) return;
+    previousLayout = landscape;
+    const preset = resolutions[1];
+    width.valueAsNumber = preset[landscape ? 0 : 1];
+    height.valueAsNumber = preset[landscape ? 1 : 0];
+  };
 }

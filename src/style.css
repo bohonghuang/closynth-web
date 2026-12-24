@@ -256,8 +256,8 @@ h2 { font-size: 1rem; color: var(--accent); }
 .song-row .playlist-play { padding-inline-start: .45rem; }
 .playlist-play { user-select: none; }
 .playlist-play[aria-pressed="true"] { color: inherit; border-color: transparent; }
-.song-row:has([aria-pressed="true"]), .library-row:has([aria-pressed="true"]) { background: #442b65; color: #f4e7ff; }
-.song-row:has([aria-current="true"]), .library-row:has([aria-current="true"]) { box-shadow: inset 0 0 0 1px var(--accent); }
+.song-row:has([aria-pressed="true"]) { background: #442b65; color: #f4e7ff; }
+.song-row:has([aria-current="true"]) { box-shadow: inset 0 0 0 1px var(--accent); }
 .channel-scroll { --visualizer-columns: minmax(0, 1fr); min-inline-size: 0; }
 .channel-scroll.split-visualizers { --visualizer-columns: repeat(2, minmax(0, 1fr)); }
 .channel-line { --button-size: 44px; display: grid; grid-template-columns: auto var(--visualizer-columns); gap: .4rem; align-items: center; padding: .3rem .6rem; }

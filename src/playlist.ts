@@ -189,7 +189,7 @@ export class Playlist {
 
   setPlaying(selection: Selection | null): void {
     const branch = selection && this.branches.get(selection.library);
-    const next = selection && branch ? (selection.song < 0 ? branch.play : branch.songs.get(selection.song)?.play) : undefined;
+    const next = selection && branch ? branch.songs.get(selection.song)?.play : undefined;
     if (next === this.playing) return;
     this.playing?.removeAttribute('aria-current');
     this.playing = next;
@@ -259,13 +259,9 @@ export class Playlist {
 
   private refreshSelection(): void {
     for (const branch of this.branches.values()) {
-      let all = branch.songs.size > 0;
       for (const row of branch.songs.values()) {
-        const selected = this.selected.has(row);
-        row.play.setAttribute('aria-pressed', String(selected));
-        all &&= selected;
+        row.play.setAttribute('aria-pressed', String(this.selected.has(row)));
       }
-      branch.play.setAttribute('aria-pressed', String(all));
     }
     this.selectionChanged();
   }
@@ -321,7 +317,10 @@ export class Playlist {
           }
         }
       } else if (event.ctrlKey || event.metaKey) {
-        const all = play.getAttribute('aria-pressed') === 'true';
+        let all = true;
+        for (const row of branch.songs.values()) {
+          if (!this.selected.has(row)) { all = false; break; }
+        }
         this.anchor = undefined;
         for (const row of branch.songs.values()) {
           if (all) this.selected.delete(row);
