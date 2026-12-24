@@ -105,17 +105,18 @@ function showError(text: string) {
 function updateControls() {
   const busy = !!pending || !!recording;
   const idle = !!state.selection && !busy;
-  const live = state.phase === 'PLAY' || state.phase === 'SYNTH';
+  const mode = recording ? 'PAUSE' : state.phase;
+  const live = mode === 'PLAY' || mode === 'SYNTH';
   const suspended = live && activeEpoch !== 0 && audio.suspended;
   play.disabled = !idle || (state.draining && !suspended);
   controls.setEnabled(idle && !state.draining);
   panels.setBusy(!idle);
   playlist.setBusy(busy);
   record.disabled = !idle;
-  const action = state.phase === 'SYNTH' ? 'Exit Synth' : suspended ? 'Resume audio' : live ? 'Pause' : 'Play';
-  play.dataset.mode = suspended && state.phase !== 'SYNTH' ? 'PAUSE' : state.phase;
+  const action = mode === 'SYNTH' ? 'Exit Synth' : suspended ? 'Resume audio' : live ? 'Pause' : 'Play';
+  play.dataset.mode = suspended && mode !== 'SYNTH' ? 'PAUSE' : mode;
   play.setAttribute('aria-label', action);
-  play.title = state.phase === 'SYNTH' ? 'Click, right-click, or hold to exit Synth'
+  play.title = mode === 'SYNTH' ? 'Click, right-click, or hold to exit Synth'
     : `${action} · right-click, hold, or Shift+Enter: Enter Synth`;
   const label = recording ? 'RECORDING' : state.ended ? 'STOP / ENDED' : live && !audioStarted ? 'STARTING' : state.phase;
   if (phase.textContent !== label) phase.textContent = label;
