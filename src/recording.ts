@@ -1,6 +1,7 @@
 /// <reference lib="es2024.promise" />
-import { AudioSample, AudioSampleSource, BufferTarget, canEncodeVideo, CanvasSource, MkvOutputFormat, Mp4OutputFormat,
-  Output, WavOutputFormat, WebMOutputFormat, type AudioCodec, type OutputFormat, type VideoCodec } from 'mediabunny';
+import { AdtsOutputFormat, AudioSample, AudioSampleSource, BufferTarget, canEncodeVideo, CanvasSource, FlacOutputFormat,
+  MkvOutputFormat, Mp4OutputFormat, OggOutputFormat, Output, WavOutputFormat, WebMOutputFormat,
+  type AudioCodec, type OutputFormat, type VideoCodec } from 'mediabunny';
 import type { WorkerMessage } from './protocol.ts';
 import { recordingFps, recordingSeconds } from './recording-source.ts';
 import { viewportCapture } from './viewport-capture.ts';
@@ -8,7 +9,7 @@ import { viewportCapture } from './viewport-capture.ts';
 export type RecordingFrame = Extract<WorkerMessage, { type: 'recordFrame' }>;
 const formats = { mkv: MkvOutputFormat, mp4: Mp4OutputFormat, webm: WebMOutputFormat, wav: WavOutputFormat };
 interface RecordingOptions {
-  container: keyof typeof formats;
+  container: keyof typeof formats | 'auto';
   sampleRate: number;
   audio: { codec: AudioCodec; bitrate: number };
   video?: VideoOptions;
@@ -32,7 +33,7 @@ export function recordingOptions(form: HTMLFormElement): RecordingOptions {
   const dpi = Number(fields.get('dpi'));
   if (video && (!Number.isFinite(dpi) || dpi < 24 || dpi > 600)) throw new Error('DPI must be between 24 and 600.');
   return {
-    container: fields.get('container') as keyof typeof formats, sampleRate,
+    container: fields.get('container') as RecordingOptions['container'], sampleRate,
     audio: { codec: fields.get('audioCodec') as AudioCodec, bitrate: Number(fields.get('audioBitrate')) * 1000 },
     video: video ? { codec: fields.get('videoCodec') as VideoOptions['codec'], bitrate: Number(fields.get('videoBitrate')) * 1000,
       width: 2 * Math.round(height * 8 / 9), height, dpi } : undefined,
@@ -54,17 +55,30 @@ async function videoEncoder(format: OutputFormat, { codec, width, height, bitrat
   throw new Error(`No ${codec === 'auto' ? format.fileExtension : codec} video encoder is available for ${width}×${height} at ${bitrate / 1000} kb/s.`);
 }
 
+export function automaticFormat(video: VideoCodec | undefined, audio: AudioCodec): OutputFormat {
+  if (!video) {
+    if (audio === 'aac') return new AdtsOutputFormat();
+    if (audio === 'flac') return new FlacOutputFormat();
+    if (audio === 'opus') return new OggOutputFormat();
+    if (audio === 'pcm-s16') return new WavOutputFormat();
+  }
+  if (video === 'avc' && audio === 'aac') return new Mp4OutputFormat();
+  if ((video === 'vp8' || video === 'vp9') && audio === 'opus') return new WebMOutputFormat();
+  return new MkvOutputFormat();
+}
+
 export async function recordViewport(app: HTMLElement, options: RecordingOptions, signal: AbortSignal,
                                      next: () => Promise<RecordingFrame>, progress: (percent: number) => void) {
   const { container, sampleRate, audio: audioOptions, video: videoOptions } = options;
-  const format = new formats[container]();
+  const explicit = container === 'auto' ? undefined : new formats[container]();
+  const encoding = videoOptions && await videoEncoder(explicit ?? new MkvOutputFormat(), videoOptions, signal);
+  signal.throwIfAborted();
+  const format = explicit ?? automaticFormat(encoding?.codec, audioOptions.codec);
   const target = new BufferTarget();
   const output = new Output({ format, target });
   const { codec, bitrate } = audioOptions;
   const audio = new AudioSampleSource(codec === 'pcm-s16' ? { codec } : { codec, bitrate });
   output.addAudioTrack(audio);
-  const encoding = videoOptions && await videoEncoder(format, videoOptions, signal);
-  signal.throwIfAborted();
   const capture = videoOptions && viewportCapture(app, videoOptions.width, videoOptions.height, videoOptions.dpi);
   const cancel = () => { void output.cancel().catch(() => {}); };
   signal.addEventListener('abort', cancel, { once: true });
@@ -90,7 +104,8 @@ export async function recordViewport(app: HTMLElement, options: RecordingOptions
     signal.throwIfAborted();
     await output.finalize();
     signal.throwIfAborted();
-    return { blob: new Blob([target.buffer!], { type: format.mimeType }), extension: format.fileExtension };
+    const extension = format instanceof OggOutputFormat && codec === 'opus' ? '.opus' : format.fileExtension;
+    return { blob: new Blob([target.buffer!], { type: format.mimeType }), extension };
   } catch (error) {
     await output.cancel();
     throw error;
