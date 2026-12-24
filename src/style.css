@@ -363,12 +363,13 @@ h2 { font-size: 1rem; color: var(--accent); }
   .channels.is-grid .channel-scroll { overflow: hidden auto; }
   .channels.is-grid .channel-fields { display: none; }
   .channels.is-grid .channel-list {
-    display: flex; flex-wrap: wrap; align-content: start; justify-content: space-evenly; inline-size: 100%;
+    display: grid; align-content: start; justify-content: space-evenly; inline-size: 100%;
+    grid-template-columns: repeat(auto-fill, min(100%, var(--tile-width)));
     --tile-width: calc(var(--visualizer-width) + 32px + 1.6rem);
     --grid-visualizer-columns: minmax(0, 1fr);
   }
   .channels.is-grid .channel-line {
-    inline-size: min(100%, var(--tile-width)); min-inline-size: 0; overflow: hidden;
+    inline-size: 100%; min-inline-size: 0; overflow: hidden;
     border-top: 1px solid #2f2841;
   }
   .channels.is-grid .channel-scroll:not(.show-slots) .channel-line {
