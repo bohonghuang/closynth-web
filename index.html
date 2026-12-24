@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="./src/style.css">
   </head>
   <body>
+    <div id="app">
     <header class="topbar">
       <div class="topline">
         <button id="playlist-toggle" class="icon-button" type="button" aria-label="Playlist" aria-controls="playlist" aria-expanded="false">
@@ -32,7 +33,7 @@
             </button>
             <button id="event-error-badge" type="button" popovertarget="event-errors" hidden></button>
           </div>
-          <button id="record" type="button" disabled aria-label="Record one minute" title="Record one minute">
+          <button id="record" type="button" disabled aria-label="Export one minute" title="Export one minute">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg>
           </button>
           <output id="phase" class="sr-only" aria-live="polite">STOP</output>
@@ -152,6 +153,7 @@
         </div>
       </section>
     </main>
+    </div>
     <div id="event-errors" popover role="dialog" aria-labelledby="event-errors-title">
       <div class="event-errors-heading">
         <h2 id="event-errors-title">Ignored playback errors</h2>
@@ -202,11 +204,35 @@
         </div>
       </form>
     </dialog>
-    <output id="record-progress" role="status" hidden data-record-overlay></output>
-    <dialog id="record-result" aria-labelledby="record-heading" data-record-overlay>
-      <h2 id="record-heading">Video ready</h2>
-      <a id="record-download" download="closynth.webm">Download video</a>
-      <form method="dialog"><button type="submit">Close</button></form>
+    <dialog id="record-dialog" aria-label="Export one minute">
+      <form id="record-form" novalidate>
+        <fieldset id="record-options" aria-label="Export options">
+          <div class="record-types">
+            <label><input id="record-video" name="video" type="checkbox"> Video</label>
+            <label><input type="checkbox" checked disabled> Audio</label>
+          </div>
+          <p id="record-video-help" hidden>Video needs Chromium with HTML-in-Canvas enabled.</p>
+          <label>Container <select name="container"><option value="mkv">Matroska (MKV)</option><option value="mp4">MP4</option><option value="webm">WebM</option><option value="wav">WAV</option></select></label>
+          <fieldset id="record-video-options">
+            <legend>Video</legend>
+            <label>Encoder <select name="videoCodec"><option value="auto">Auto (prefer hardware)</option><option value="avc">H.264</option><option value="vp8">VP8</option><option value="vp9">VP9</option><option value="av1">AV1</option><option value="hevc">HEVC</option></select></label>
+            <label>Resolution <select name="height"><option value="480">480p</option><option value="720" selected>720p</option><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">2160p</option></select></label>
+            <label>Bitrate (kb/s) <input name="videoBitrate" type="number" value="5000"></label>
+            <label>DPI <input name="dpi" type="number" value="80"></label>
+          </fieldset>
+          <fieldset>
+            <legend>Audio</legend>
+            <label>Encoder <select name="audioCodec"><option value="pcm-s16">PCM (16-bit)</option><option value="opus">Opus</option><option value="aac">AAC</option><option value="flac">FLAC</option></select></label>
+            <label>Bitrate (kb/s) <input name="audioBitrate" type="number" value="160" title="Used for compressed audio"></label>
+            <label>Sample rate (Hz) <input id="record-rate" name="sampleRate" type="number" value="32000"></label>
+          </fieldset>
+        </fieldset>
+        <p id="record-error" role="alert" hidden></p>
+        <div class="file-actions">
+          <button id="record-close" type="button">Close</button>
+          <button id="record-submit" type="submit">Export</button>
+        </div>
+      </form>
     </dialog>
     <script type="module" src="./src/main.ts"></script>
   </body>

@@ -117,7 +117,8 @@ export type PlaylistCommand =
 
 export type Command = PlaylistCommand
   | { type: 'play' | 'pause' | 'synth' }
-  | { type: 'recordStart' | 'recordFrame' | 'recordStop' }
+  | { type: 'recordStart'; sampleRate: number; video: boolean }
+  | { type: 'recordFrame' | 'recordStop' }
   | { type: 'configure'; settings: Settings }
   | { type: 'waveformWidth'; width: number }
   | { type: 'setChannel'; action: ChannelAction; index: number }

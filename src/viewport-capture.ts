@@ -1,64 +1,88 @@
-const svgNamespace = 'http://www.w3.org/2000/svg';
-
-function copyLiveState(original: Element, copy: Element) {
-  for (let from = original.firstElementChild, to = copy.firstElementChild; from && to;) {
-    const next = to.nextElementSibling;
-    if (from instanceof HTMLScriptElement || from.hasAttribute('hidden') || from.hasAttribute('data-record-overlay') ||
-        (from instanceof HTMLDialogElement && !from.open) ||
-        (from instanceof HTMLElement && from.popover && !from.matches(':popover-open'))) {
-      to.remove();
-    } else copyLiveState(from, to);
-    from = from.nextElementSibling;
-    to = next;
-  }
-  if (original instanceof HTMLCanvasElement) {
-    const image = document.createElement('img');
-    for (const { name, value } of copy.attributes) image.setAttribute(name, value);
-    image.src = original.toDataURL();
-    copy.replaceWith(image);
-  } else if (original instanceof HTMLInputElement && original.type !== 'file') {
-    copy.setAttribute('value', original.value);
-    copy.toggleAttribute('checked', original.checked);
-  } else if (original instanceof HTMLSelectElement && copy instanceof HTMLSelectElement) {
-    for (let i = 0; i < original.options.length; i++) copy.options[i].toggleAttribute('selected', original.options[i].selected);
-  }
-  // Scroll offsets aren't serialized with the DOM. Translate only the contents of scrollers.
-  if (original.scrollLeft || original.scrollTop) {
-    for (const child of copy.children) {
-      if (child instanceof HTMLElement || child instanceof SVGElement) {
-        child.style.translate = `${-original.scrollLeft}px ${-original.scrollTop}px`;
-      }
-    }
-  }
+interface MoveParent {
+  moveBefore(node: Element, reference: Element | null): void;
+}
+interface DrawableCanvas extends HTMLCanvasElement, MoveParent {
+  requestPaint(): void;
+}
+interface DrawableContext extends CanvasRenderingContext2D {
+  drawElementImage(element: HTMLElement, x: number, y: number, width: number, height: number): void;
 }
 
-export function viewportCapture(width: number, height: number) {
-  const svg = document.createElementNS(svgNamespace, 'svg');
-  svg.setAttribute('width', String(width));
-  svg.setAttribute('height', String(height));
-  const styles = document.createElementNS(svgNamespace, 'style');
-  styles.textContent = Array.from(document.styleSheets, sheet =>
-    Array.from(sheet.cssRules, rule => rule.cssText).join('\n')).join('\n');
-  const region = document.createElementNS(svgNamespace, 'foreignObject');
-  region.setAttribute('width', '100%');
-  region.setAttribute('height', '100%');
-  svg.append(styles, region);
-  const background = getComputedStyle(document.documentElement).backgroundColor;
-  const serializer = new XMLSerializer();
-  const canvas = new OffscreenCanvas(width, height);
-  const ctx = canvas.getContext('2d', { alpha: false })!;
-  const image = new Image();
-  return async () => {
-    const body = document.body.cloneNode(true) as HTMLElement;
-    copyLiveState(document.body, body);
-    body.style.width = `${width}px`;
-    body.style.height = `${height}px`;
-    region.replaceChildren(body);
-    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(serializer.serializeToString(svg))}`;
-    await image.decode();
-    ctx.fillStyle = background;
-    ctx.fillRect(0, 0, width, height);
-    ctx.drawImage(image, 0, 0);
-    return canvas;
+export function supportsVideoExport() {
+  return typeof VideoEncoder !== 'undefined' && 'content' in HTMLCanvasElement.prototype &&
+    'requestPaint' in HTMLCanvasElement.prototype && 'drawElementImage' in CanvasRenderingContext2D.prototype;
+}
+
+export function viewportCapture(app: HTMLElement, width: number, height: number, dpi: number) {
+  if (!supportsVideoExport()) throw new Error('This browser does not support HTML-in-Canvas video export.');
+  const canvas = document.createElement('canvas') as DrawableCanvas;
+  canvas.className = 'export-canvas';
+  canvas.setAttribute('content', 'drawable');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d', { alpha: false }) as DrawableContext | null;
+  if (!context) throw new Error('Cannot initialize HTML-in-Canvas.');
+  const ctx = context;
+  const parent = app.parentElement as HTMLElement & MoveParent;
+  app.before(canvas);
+  canvas.moveBefore(app, null);
+  app.setAttribute('drawable', '');
+  app.style.width = `${width * 96 / dpi}px`;
+  app.style.height = `${height * 96 / dpi}px`;
+  const children = app.getElementsByTagName('canvas');
+  function drawCanvases() {
+    // Chromium can omit nested canvas content from drawElementImage (crbug.com/576333009).
+    // Composite the original canvas surfaces directly, respecting scrollport clipping.
+    const bounds = canvas.getBoundingClientRect();
+    ctx.save();
+    ctx.scale(width / bounds.width, height / bounds.height);
+    ctx.translate(-bounds.left, -bounds.top);
+    for (const child of children) {
+      const rect = child.getBoundingClientRect();
+      if (!rect.width || !rect.height || !child.width || !child.height) continue;
+      let left = rect.left, top = rect.top, right = rect.right, bottom = rect.bottom;
+      for (let ancestor = child.parentElement; ancestor && ancestor !== app; ancestor = ancestor.parentElement) {
+        const style = getComputedStyle(ancestor);
+        if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+        const clip = ancestor.getBoundingClientRect();
+        if (style.overflowX !== 'visible') { left = Math.max(left, clip.left); right = Math.min(right, clip.right); }
+        if (style.overflowY !== 'visible') { top = Math.max(top, clip.top); bottom = Math.min(bottom, clip.bottom); }
+      }
+      if (right <= left || bottom <= top) continue;
+      const sx = child.width / rect.width, sy = child.height / rect.height;
+      ctx.drawImage(child, (left - rect.left) * sx, (top - rect.top) * sy, (right - left) * sx, (bottom - top) * sy,
+        left, top, right - left, bottom - top);
+    }
+    ctx.restore();
+  }
+  return {
+    canvas,
+    async paint(signal: AbortSignal) {
+      signal.throwIfAborted();
+      const done = Promise.withResolvers<void>();
+      function draw() {
+        try {
+          ctx.drawElementImage(app, 0, 0, width, height);
+          drawCanvases();
+          done.resolve();
+        }
+        catch (error) { done.reject(error); }
+      }
+      const abort = () => done.reject(signal.reason);
+      canvas.addEventListener('paint', draw, { once: true });
+      signal.addEventListener('abort', abort, { once: true });
+      try { canvas.requestPaint(); await done.promise; }
+      finally {
+        canvas.removeEventListener('paint', draw);
+        signal.removeEventListener('abort', abort);
+      }
+    },
+    close() {
+      app.removeAttribute('drawable');
+      app.style.removeProperty('width');
+      app.style.removeProperty('height');
+      parent.moveBefore(app, canvas);
+      canvas.remove();
+    },
   };
 }

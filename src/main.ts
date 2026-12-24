@@ -8,8 +8,8 @@ import { activeWaveform, defaults, reason, type BackendFormat, type Command, typ
 import { SettingsControls } from './settings.ts';
 import { VisualTimeline } from './visual-clock.ts';
 import { secondaryAction } from './secondary-action.ts';
-import { recordViewport, type RecordingFrame } from './recording.ts';
-import { recordingSeconds } from './recording-source.ts';
+import { recordingOptions, recordViewport, type RecordingFrame } from './recording.ts';
+import { supportsVideoExport } from './viewport-capture.ts';
 
 const assetRoot = new URL(import.meta.env.BASE_URL + 'engine/', document.baseURI);
 const hostUrl = new URL('clysm/web/lib.mjs', assetRoot).href;
@@ -35,9 +35,13 @@ const alert = element('error');
 const phase = element('phase');
 const play = element<HTMLButtonElement>('play');
 const record = element<HTMLButtonElement>('record');
-const recordProgress = element<HTMLOutputElement>('record-progress');
-const recordResult = element<HTMLDialogElement>('record-result');
-const recordDownload = element<HTMLAnchorElement>('record-download');
+const recordDialog = element<HTMLDialogElement>('record-dialog');
+const recordForm = element<HTMLFormElement>('record-form');
+const recordOptions = element<HTMLFieldSetElement>('record-options');
+const recordVideo = element<HTMLInputElement>('record-video');
+const recordClose = element<HTMLButtonElement>('record-close');
+const recordSubmit = element<HTMLButtonElement>('record-submit');
+const recordError = element('record-error');
 const eventErrorBadge = element<HTMLButtonElement>('event-error-badge');
 const eventErrors = element('event-errors');
 const eventErrorList = element('event-error-list');
@@ -118,8 +122,7 @@ function updateControls() {
 }
 
 function send(message: Command, id = ++requestId, transfer: Transferable[] = []) {
-  if (recording && message.type !== 'recordStart' && message.type !== 'recordFrame' && message.type !== 'waveformWidth'
-      && message.type !== 'watchEventErrors' && message.type !== 'clearEventErrors') return;
+  if (recording && message.type !== 'recordStart' && message.type !== 'recordFrame' && message.type !== 'waveformWidth') return;
   worker?.postMessage({ ...message, sessionId, requestId: id } satisfies Request, transfer);
 }
 
@@ -378,6 +381,7 @@ async function editPlaylist(command: PlaylistCommand) {
 }
 
 function openFiles(files: File[]) {
+  if (recordDialog.open) return;
   if (files.length) void editPlaylist({ type: 'addLibraries', files });
 }
 
@@ -571,6 +575,7 @@ window.addEventListener('drop', event => {
   const data = event.dataTransfer;
   if (!data?.types.includes('Files')) return;
   event.preventDefault();
+  if (recordDialog.open) return;
   const items = Array.from(data.items).filter(item => item.kind === 'file');
   if (items.some(item => item.webkitGetAsEntry()?.isDirectory)) {
     playlist.setError('Open music files, not directories');
@@ -589,48 +594,78 @@ function failRecording(error: Error) {
 
 async function startRecording() {
   if (!worker || !state.selection || pending || recording) return;
-  const { clientWidth: width, clientHeight: height } = document.documentElement;
-  const { sampleRate } = state.settings;
-  const job: RecordingJob = { controller: new AbortController(), startId: ++requestId };
-  panels.releasePianos();
-  detachAudio();
-  recording = job;
-  showError('');
-  recordProgress.textContent = 'Preparing recording…';
-  recordProgress.hidden = false;
-  panels.resetScroll();
-  updateControls();
-  send({ type: 'recordStart' }, job.startId);
+  recordError.hidden = true;
+  let job: RecordingJob | undefined;
   try {
-    const blob = await recordViewport(width, height, sampleRate, job.controller.signal, async () => {
-      const frame = job.frame = { id: ++requestId, ...Promise.withResolvers<RecordingFrame>() };
+    const options = recordingOptions(recordForm);
+    job = recording = { controller: new AbortController(), startId: ++requestId };
+    panels.releasePianos();
+    detachAudio();
+    showError('');
+    panels.resetScroll();
+    recordOptions.hidden = recordClose.hidden = true;
+    recordDialog.classList.add('is-exporting');
+    recordSubmit.style.setProperty('--progress', '0%');
+    recordSubmit.textContent = '0% · Cancel';
+    updateControls();
+    send({ type: 'recordStart', sampleRate: options.sampleRate, video: !!options.video }, job.startId);
+    const { blob, extension } = await recordViewport(element('app'), options, job.controller.signal, async () => {
+      const current = job!;
+      const frame = current.frame = { id: ++requestId, ...Promise.withResolvers<RecordingFrame>() };
       send({ type: 'recordFrame' }, frame.id);
       try { return await frame.promise; }
-      finally { job.frame = undefined; }
-    }, seconds => {
-      recordProgress.textContent = seconds === recordingSeconds ? 'Finishing video…' : `Recording… ${seconds} / ${recordingSeconds} s`;
+      finally { current.frame = undefined; }
+    }, percent => {
+      const value = `${percent}%`;
+      if (recordSubmit.style.getPropertyValue('--progress') === value) return;
+      recordSubmit.style.setProperty('--progress', value);
+      recordSubmit.textContent = `${value} · Cancel`;
     });
-    job.controller.signal.throwIfAborted();
-    recordDownload.href = URL.createObjectURL(blob);
-    recordResult.showModal();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `closynth${extension}`;
+    link.click();
+    setTimeout(URL.revokeObjectURL, 60_000, link.href);
+    recordDialog.close();
   } catch (error) {
-    showError(`Cannot record video: ${reason(error)}`);
-  } finally {
-    recording = undefined;
-    if (worker) {
-      const id = ++requestId;
-      pending = { id, type: 'recordStop' };
-      send({ type: 'recordStop' }, id);
+    if (job?.controller.signal.reason instanceof DOMException && job.controller.signal.reason.name === 'AbortError') {
+      recordDialog.close();
+    } else {
+      recordError.textContent = `Cannot export: ${reason(error)}`;
+      recordError.hidden = false;
     }
-    recordProgress.hidden = true;
-    updateControls();
+  } finally {
+    if (job) {
+      recording = undefined;
+      if (worker) {
+        const id = ++requestId;
+        pending = { id, type: 'recordStop' };
+        send({ type: 'recordStop' }, id);
+      }
+      recordOptions.hidden = recordClose.hidden = false;
+      recordDialog.classList.remove('is-exporting');
+      recordSubmit.textContent = 'Export';
+      updateControls();
+    }
   }
 }
 
-record.addEventListener('click', () => { void startRecording(); });
-recordResult.addEventListener('close', () => {
-  URL.revokeObjectURL(recordDownload.href);
-  recordDownload.removeAttribute('href');
+record.addEventListener('click', () => {
+  recordVideo.disabled = !supportsVideoExport();
+  recordVideo.checked = !recordVideo.disabled;
+  element('record-video-help').hidden = !recordVideo.disabled;
+  element('record-video-options').hidden = !recordVideo.checked;
+  element<HTMLInputElement>('record-rate').value = String(state.settings.sampleRate);
+  recordError.hidden = true;
+  recordDialog.showModal();
+});
+recordVideo.addEventListener('change', () => { element('record-video-options').hidden = !recordVideo.checked; });
+recordClose.addEventListener('click', () => { recordDialog.close(); });
+recordDialog.addEventListener('cancel', event => { if (recording) event.preventDefault(); });
+recordForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (recording) failRecording(new DOMException('Export cancelled', 'AbortError'));
+  else void startRecording();
 });
 
 function draw() {

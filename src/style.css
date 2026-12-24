@@ -93,9 +93,18 @@ h2 { font-size: 1rem; color: var(--accent); }
 .event-error-empty { color: var(--dim); }
 #play { display: grid; place-items: center; min-inline-size: 44px; color: var(--active); touch-action: manipulation; }
 #record { display: none; place-items: center; inline-size: 44px; border-radius: 50%; color: #ff4565; }
-#record-progress { position: fixed; inset: auto 1rem 1rem auto; z-index: 2; padding: .6rem .85rem; border-radius: .5rem; background: var(--layer); border: 1px solid var(--edge); }
-#record-result { color: inherit; background: var(--layer); border: 1px solid var(--edge); border-radius: .65rem; }
-#record-result a { display: inline-block; color: var(--accent); margin-block: .5rem 1rem; }
+#record-dialog { color: inherit; background: var(--layer); border: 1px solid var(--edge); border-radius: .65rem; inline-size: min(30rem, calc(100% - 2rem)); }
+#record-dialog fieldset { display: grid; gap: .5rem; min-inline-size: 0; margin: 0; padding: .5rem; border: 1px solid var(--edge); }
+#record-dialog label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+#record-dialog label > :not([type=checkbox]) { inline-size: 15rem; max-inline-size: 65%; }
+.record-types { display: flex; gap: 1rem; }
+.record-types input { min-block-size: 0; }
+#record-error { color: var(--danger); }
+#record-dialog.is-exporting { inset: auto 1rem 1rem auto; margin: 0; inline-size: max-content; padding: .45rem; }
+#record-dialog.is-exporting::backdrop { background: transparent; }
+#record-dialog.is-exporting .file-actions { margin: 0; }
+#record-dialog.is-exporting #record-submit { min-inline-size: 10rem; background: linear-gradient(to right, #4c366c var(--progress), var(--control) var(--progress)); }
+.export-canvas { position: fixed; inset: 0; margin: auto; inline-size: min(100vw, calc(100dvh * 16 / 9)); block-size: auto; }
 #play[data-mode="PLAY"] { color: var(--danger); }
 #play[data-mode="SYNTH"] { color: #ffd766; }
 #play:not([data-mode="PLAY"]) .pause-icon, #play[data-mode="PLAY"] .play-icon { display: none; }
@@ -256,7 +265,7 @@ h2 { font-size: 1rem; color: var(--accent); }
 }
 
 @media (min-width: 768px) and (min-height: 560px) {
-  body {
+  #app {
     inline-size: 100vw;
     inline-size: 100dvi;
     block-size: 100vh;
@@ -264,6 +273,7 @@ h2 { font-size: 1rem; color: var(--accent); }
     display: grid;
     grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   }
+  .export-canvas > #app { background: #100e19; overflow: hidden; }
   .topbar { padding: .55rem .75rem; }
   #record { display: grid; }
   #playlist-toggle, #playlist-close, .playlist-backdrop { display: none; }

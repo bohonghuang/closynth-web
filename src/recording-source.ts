@@ -7,7 +7,7 @@ export class RecordingSource {
   private readonly block: Float32Array<ArrayBuffer>;
   private readonly rate: number;
   private readonly render: (pcm: Float32Array<ArrayBuffer>) => boolean;
-  private readonly snapshot: () => Snapshot;
+  private readonly snapshot?: () => Snapshot;
   private offset: number;
   private blockNumber = 0;
   private displayedBlock = 0;
@@ -15,7 +15,7 @@ export class RecordingSource {
   ended = false;
 
   constructor(rate: number, blockSize: number, render: (pcm: Float32Array<ArrayBuffer>) => boolean,
-              snapshot: () => Snapshot) {
+              snapshot?: () => Snapshot) {
     this.rate = rate;
     this.render = render;
     this.snapshot = snapshot;
@@ -32,14 +32,15 @@ export class RecordingSource {
     return true;
   }
 
-  next() {
+  next(frames = 1) {
     const start = Math.floor(this.frame * this.rate / recordingFps);
-    const end = Math.floor(++this.frame * this.rate / recordingFps);
+    this.frame += frames;
+    const end = Math.floor(this.frame * this.rate / recordingFps);
     const pcm = new Float32Array(2 * (end - start));
     let snapshot: Snapshot | undefined;
     // Sample the visual state of the block containing the frame's first sample,
     // before rendering any further blocks needed for this frame's audio.
-    if (this.available() && this.blockNumber !== this.displayedBlock) {
+    if (this.snapshot && this.available() && this.blockNumber !== this.displayedBlock) {
       this.displayedBlock = this.blockNumber;
       snapshot = this.snapshot();
     }
