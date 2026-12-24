@@ -410,9 +410,11 @@ class TrackRow {
   }
 
   private layout(): void {
+    const compact = getComputedStyle(this.events).overflowY === 'hidden';
     // Leave enough tail space for even the last event to align with the top.
     this.extent.style.height = this.catalog.length
       ? `${(this.catalog.length - 1) * eventHeight + Math.max(eventHeight, this.events.clientHeight)}px` : '';
+    if (compact) this.events.scrollTop = Math.max(0, this.position) * eventHeight;
     this.renderWindow();
   }
 
@@ -707,7 +709,7 @@ export class Panels {
     const width = Math.max(16, snapshot.columnChars);
     if (this.width !== width) {
       this.width = width;
-      this.trackList.style.setProperty('--track-width', `calc(${width}ch + 1.5rem)`);
+      this.trackList.style.setProperty('--track-chars', String(width));
     }
     if (!sameOrder(this.tracks, snapshot.tracks)) {
       this.tracks = reconcile(this.trackList, this.tracks, snapshot.tracks, (index) => {
@@ -734,7 +736,7 @@ export class Panels {
     this.trackList.replaceChildren();
     this.channelFields.replaceChildren();
     this.channelScroll.style.removeProperty('--field-columns');
-    this.trackList.style.removeProperty('--track-width');
+    this.trackList.style.removeProperty('--track-chars');
     this.updateChannelVisibility();
     this.tracksEmpty.hidden = false;
     showText(this.bpm, '–');

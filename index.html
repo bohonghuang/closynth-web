@@ -108,7 +108,12 @@
       <div id="playlist-backdrop" class="playlist-backdrop" hidden></div>
       <section id="playlist" class="panel playlist" aria-labelledby="playlist-title">
         <div class="panel-heading">
-          <h2 id="playlist-title">Playlist</h2>
+          <div class="panel-title">
+            <button id="playlist-pin" class="icon-button desktop-panel-button" type="button" aria-label="Pin playlist" title="Pin playlist" aria-pressed="true" aria-controls="playlist">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m15 3 6 6-3 1-4 4v4l-2 2-8-8 2-2h4l4-4zM8 16l-5 5"/></svg>
+            </button>
+            <h2 id="playlist-title">Playlist</h2>
+          </div>
           <button id="playlist-add" class="icon-button" type="button" title="Add music libraries" aria-label="Add music libraries" popovertarget="file-sources">
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           </button>
@@ -130,6 +135,9 @@
         <div class="panel-heading">
           <h2 id="channels-title">Channels</h2>
           <div class="channel-metrics">
+            <button id="channel-grid" class="icon-button desktop-panel-button" type="button" aria-label="Channel grid" title="Channel grid" aria-pressed="false" aria-controls="channels">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"/></svg>
+            </button>
             <button id="channel-sort" class="icon-button" type="button" aria-label="Keep active channels in stable rows" title="Keep active channels in stable rows" aria-pressed="false" aria-controls="channels">
               <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 5h16v2H4zm0 6h12v2H4zm0 6h8v2H4z"/></svg>
             </button>
@@ -146,7 +154,12 @@
         </div>
       </section>
       <section class="panel tracks" aria-labelledby="tracks-title">
-        <div class="panel-heading"><h2 id="tracks-title">Tracks</h2></div>
+        <div class="panel-heading">
+          <h2 id="tracks-title">Tracks</h2>
+          <button id="track-grid" class="icon-button desktop-panel-button" type="button" aria-label="Track grid" title="Track grid" aria-pressed="false" aria-controls="tracks">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"/></svg>
+          </button>
+        </div>
         <div id="track-scroll" class="track-scroll">
           <p id="tracks-empty" class="empty">No tracks</p>
           <div id="tracks" class="track-list"></div>

@@ -82,6 +82,7 @@ export class Playlist {
   private readonly panel = element('playlist');
   private readonly toggle = element<HTMLButtonElement>('playlist-toggle');
   private readonly closeButton = element<HTMLButtonElement>('playlist-close');
+  private readonly pin = element<HTMLButtonElement>('playlist-pin');
   private readonly addButton = element<HTMLButtonElement>('playlist-add');
   private readonly backdrop = element('playlist-backdrop');
   private readonly search = element<HTMLInputElement>('search');
@@ -103,18 +104,32 @@ export class Playlist {
   private anchor: SongRow | undefined;
   private busy = false;
   private opened = false;
+  private pinned = true;
   private savedScroll = 0;
+
+  private get docked(): boolean { return desktop.matches && this.pinned; }
 
   constructor(private readonly edit: (command: Edit) => void, private readonly selectionChanged: () => void) {
     this.toggle.addEventListener('click', () => {
       if (this.opened) {
         this.close();
-      } else if (!desktop.matches) {
+      } else if (!this.docked) {
         this.opened = true;
         this.updateDrawer();
         this.scroll.scrollTop = this.savedScroll;
         this.closeButton.focus();
       }
+    });
+    this.pin.addEventListener('click', () => {
+      this.savedScroll = this.scroll.scrollTop;
+      this.pinned = !this.pinned;
+      this.pin.setAttribute('aria-pressed', String(this.pinned));
+      element('app').classList.toggle('playlist-unpinned', !this.pinned);
+      this.close(false);
+      if (this.docked) {
+        this.scroll.scrollTop = this.savedScroll;
+        this.pin.focus();
+      } else this.toggle.focus();
     });
     this.closeButton.addEventListener('click', () => this.close());
     this.backdrop.addEventListener('click', () => this.close());
@@ -241,10 +256,10 @@ export class Playlist {
 
   close(restoreFocus = true): void {
     const wasOpen = this.opened;
-    if (wasOpen && !desktop.matches) this.savedScroll = this.scroll.scrollTop;
+    if (wasOpen) this.savedScroll = this.scroll.scrollTop;
     this.opened = false;
     this.updateDrawer();
-    if (wasOpen && restoreFocus && !desktop.matches) this.toggle.focus();
+    if (wasOpen && restoreFocus && !this.docked) this.toggle.focus();
   }
 
   private setSongError(error: string): void {
@@ -372,7 +387,7 @@ export class Playlist {
 
   private updateDrawer(): void {
     this.panel.classList.toggle('is-open', this.opened);
-    this.panel.inert = !desktop.matches && !this.opened;
+    this.panel.inert = !this.docked && !this.opened;
     this.backdrop.hidden = !this.opened;
     this.toggle.setAttribute('aria-expanded', String(this.opened));
   }

@@ -102,6 +102,13 @@ const panels = new Panels({ channel: (action, index) => send({ type: 'setChannel
   waveformWidth: width => send({ type: 'waveformWidth', width }) });
 const playlist = new Playlist(command => { void editPlaylist(command); }, updateRecordButton);
 const controls = new SettingsControls(settings => structural({ type: 'configure', settings }));
+for (const id of ['channel-grid', 'track-grid']) {
+  const button = element<HTMLButtonElement>(id);
+  button.addEventListener('click', () => {
+    const active = button.closest('.panel')!.classList.toggle('is-grid');
+    button.setAttribute('aria-pressed', String(active));
+  });
+}
 
 function showError(text: string) {
   alert.textContent = text;
@@ -455,7 +462,8 @@ function loadBackendFormats() {
 
 logo.addEventListener('click', () => { pinned = !backendPanel.matches(':popover-open'); });
 logo.addEventListener('pointerenter', event => {
-  if (event.pointerType === 'mouse' && !backendPanel.matches(':popover-open')) backendPanel.showPopover();
+  if (event.pointerType === 'mouse' && document.activeElement?.id !== 'playlist-pin' &&
+      !backendPanel.matches(':popover-open')) backendPanel.showPopover();
 });
 for (const node of [logo, backendPanel]) {
   node.addEventListener('pointerleave', event => {
