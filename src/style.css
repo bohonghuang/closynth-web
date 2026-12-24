@@ -352,15 +352,18 @@ h2 { font-size: 1rem; color: var(--accent); }
   .channel-line > .channel-extra:not(:first-child) { text-align: end; }
   .channel-fields > :first-child { text-align: center; }
   .channel-fields > .channel-extra.visualizer-header { text-align: start; }
-  .track-list { display: flex; inline-size: max-content; block-size: 100%; }
-  .track-card { flex: none; inline-size: max(10.5rem, calc(var(--track-chars, 16) * 1ch + 1.5rem)); font: .85rem var(--mono); }
+  .track-list {
+    display: flex; inline-size: max-content; block-size: 100%; font: .85rem var(--mono);
+    --track-width: max(10.5rem, calc(var(--track-chars, 16) * 1ch + 1.5rem));
+  }
+  .track-card { flex: none; inline-size: var(--track-width); }
   .track-heading button { min-block-size: 28px; min-inline-size: 28px; }
   .events { flex: 1; block-size: auto; min-block-size: 0; overscroll-behavior-y: contain; }
 
   .channels.is-grid .channel-scroll { overflow: hidden auto; }
   .channels.is-grid .channel-fields { display: none; }
   .channels.is-grid .channel-list {
-    display: flex; flex-wrap: wrap; align-content: start; inline-size: 100%;
+    display: flex; flex-wrap: wrap; align-content: start; justify-content: space-evenly; inline-size: 100%;
     --tile-width: calc(var(--visualizer-width) + 32px + 1.6rem);
     --grid-visualizer-columns: minmax(0, 1fr);
   }
@@ -374,7 +377,10 @@ h2 { font-size: 1rem; color: var(--accent); }
   .channels.is-grid .split-visualizers .channel-list { --grid-visualizer-columns: repeat(2, minmax(0, 1fr)); }
   .channels.is-grid .channel-scroll:not(.show-slots) .channel-extra { display: none; }
   .tracks.is-grid .track-scroll { overflow: hidden auto; }
-  .tracks.is-grid .track-list { inline-size: 100%; block-size: auto; flex-wrap: wrap; }
-  .tracks.is-grid .track-card { max-inline-size: 100%; }
+  .tracks.is-grid .track-list:not(:empty) {
+    display: grid; inline-size: 100%; block-size: auto;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--track-width)), 1fr));
+  }
+  .tracks.is-grid .track-card { inline-size: auto; }
   .tracks.is-grid .events { flex: none; block-size: calc(2 * var(--event-height)); overflow: hidden; }
 }
