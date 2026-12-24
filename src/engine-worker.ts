@@ -4,6 +4,7 @@ import { stagePianoNote, type PendingPianoNotes } from './piano-input.ts';
 import { activeWaveform, defaults, reason, waveformModes,
   type Engine, type PlaylistUpdate, type Request, type State, type WorkerMessage } from './protocol.ts';
 import { VisualGrid } from './visual-clock.ts';
+import { RecordingSource } from './recording-source.ts';
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 let sessionId: number;
@@ -13,6 +14,7 @@ let frameSize = 0;
 let waveformWidth = 0;
 const state: State = { phase: 'STOP', ended: false, draining: false, selection: null, settings: { ...defaults } };
 let audioEpoch: AudioEpoch | undefined;
+let recording: RecordingSource | undefined;
 let visualGrid: VisualGrid | undefined;
 let awaitingAudio = false;
 let lastEpoch = 0;
@@ -186,6 +188,39 @@ async function control(request: Exclude<Request, { type: 'addLibraries' }>) {
       publishEventErrors();
       audio = 'detach';
       capture = true;
+      break;
+    case 'recordStart': {
+      releasePiano();
+      detach();
+      state.phase = 'PAUSE';
+      audio = 'detach';
+      engine.resetSong();
+      state.ended = false;
+      catalogs.clear();
+      const mode = activeWaveform(state.settings);
+      const scopeMode = mode === 'channel' || mode === 'voice' ? waveformModes[mode] : 0;
+      recording = new RecordingSource(state.settings.sampleRate, frameSize,
+        pcm => engine.renderInto(pcm, false, false, scopeMode), () => {
+          const snapshot = captureSnapshot();
+          if (mode && waveformWidth) snapshot.waveform = {
+            mode, width: waveformWidth, traces: engine.waveforms(waveformModes[mode], waveformWidth),
+          };
+          return snapshot;
+        });
+      break;
+    }
+    case 'recordFrame': {
+      if (!recording) throw new Error('The recording has not started');
+      const frame = recording.next();
+      const transfer: Transferable[] = [frame.pcm.buffer];
+      if (frame.snapshot?.waveform) transfer.push(frame.snapshot.waveform.traces.buffer);
+      scope.postMessage({ type: 'recordFrame', sessionId, requestId: id, ...frame } satisfies WorkerMessage, transfer);
+      return;
+    }
+    case 'recordStop':
+      if (recording) state.ended = recording.ended;
+      recording = undefined;
+      publishEventErrors();
       break;
     case 'synth':
       if (state.draining) break;

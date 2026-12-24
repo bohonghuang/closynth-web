@@ -12,5 +12,8 @@
   "devDependencies": {
     "typescript": "~5.9.3",
     "vite": "^7.0.0"
+  },
+  "dependencies": {
+    "mediabunny": "^1.66.8"
   }
 }

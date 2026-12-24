@@ -117,6 +117,7 @@ export type PlaylistCommand =
 
 export type Command = PlaylistCommand
   | { type: 'play' | 'pause' | 'synth' }
+  | { type: 'recordStart' | 'recordFrame' | 'recordStop' }
   | { type: 'configure'; settings: Settings }
   | { type: 'waveformWidth'; width: number }
   | { type: 'setChannel'; action: ChannelAction; index: number }
@@ -143,6 +144,7 @@ export type WorkerMessage = { sessionId: number } & (
   | { type: 'error'; requestId: number | null; reason: string; epoch?: number }
   | { type: 'eventErrors'; count: number; list?: { view: number; reset: boolean; messages: string[] } }
   | { type: 'snapshot'; epoch: number; frame: number; snapshot: Snapshot }
+  | { type: 'recordFrame'; requestId: number; start: number; pcm: Float32Array<ArrayBuffer>; snapshot?: Snapshot }
   | { type: 'health'; epoch: number; sourceFrame: number; underrunFrames: number; peak: number; actualFps: number }
 );
 

@@ -8,6 +8,8 @@ import { activeWaveform, defaults, reason, type BackendFormat, type Command, typ
 import { SettingsControls } from './settings.ts';
 import { VisualTimeline } from './visual-clock.ts';
 import { secondaryAction } from './secondary-action.ts';
+import { recordViewport, type RecordingFrame } from './recording.ts';
+import { recordingSeconds } from './recording-source.ts';
 
 const assetRoot = new URL(import.meta.env.BASE_URL + 'engine/', document.baseURI);
 const hostUrl = new URL('clysm/web/lib.mjs', assetRoot).href;
@@ -32,6 +34,10 @@ let download: AbortController | undefined;
 const alert = element('error');
 const phase = element('phase');
 const play = element<HTMLButtonElement>('play');
+const record = element<HTMLButtonElement>('record');
+const recordProgress = element<HTMLOutputElement>('record-progress');
+const recordResult = element<HTMLDialogElement>('record-result');
+const recordDownload = element<HTMLAnchorElement>('record-download');
 const eventErrorBadge = element<HTMLButtonElement>('event-error-badge');
 const eventErrors = element('event-errors');
 const eventErrorList = element('event-error-list');
@@ -44,6 +50,12 @@ let sessionId = 0;
 let requestId = 0;
 let engineReady = false;
 let pending: { id: number; type: Command['type']; playlist?: true } | undefined;
+interface RecordingJob {
+  controller: AbortController;
+  startId: number;
+  frame?: { id: number } & PromiseWithResolvers<RecordingFrame>;
+}
+let recording: RecordingJob | undefined;
 let state: State = { phase: 'STOP', ended: false, draining: false, selection: null, settings: { ...defaults } };
 let epochCounter = 0;
 let activeEpoch = 0;
@@ -58,7 +70,7 @@ type PianoCommand = Extract<Command, { type: 'pianoNote' }>;
 let pianoStartup: PendingPianoNotes | undefined;
 
 function playPiano(channel: number, note: PianoCommand['note']) {
-  if (!state.selection || state.draining) return;
+  if (!state.selection || state.draining || recording) return;
   if (pianoStartup) { stagePianoNote(pianoStartup, channel, note); return; }
   if (state.phase === 'PLAY' || state.phase === 'SYNTH' || pending?.type === 'synth') {
     if (activeEpoch && audio.suspended && note) {
@@ -87,23 +99,27 @@ function showError(text: string) {
 }
 
 function updateControls() {
-  const idle = !!state.selection && !pending;
+  const busy = !!pending || !!recording;
+  const idle = !!state.selection && !busy;
   const live = state.phase === 'PLAY' || state.phase === 'SYNTH';
   const suspended = live && activeEpoch !== 0 && audio.suspended;
   play.disabled = !idle || (state.draining && !suspended);
   controls.setEnabled(idle && !state.draining);
   panels.setBusy(!idle);
-  playlist.setBusy(!!pending);
+  playlist.setBusy(busy);
+  record.disabled = !idle;
   const action = state.phase === 'SYNTH' ? 'Exit Synth' : suspended ? 'Resume audio' : live ? 'Pause' : 'Play';
   play.dataset.mode = suspended && state.phase !== 'SYNTH' ? 'PAUSE' : state.phase;
   play.setAttribute('aria-label', action);
   play.title = state.phase === 'SYNTH' ? 'Click, right-click, or hold to exit Synth'
     : `${action} · right-click, hold, or Shift+Enter: Enter Synth`;
-  const label = state.ended ? 'STOP / ENDED' : live && !audioStarted ? 'STARTING' : state.phase;
+  const label = recording ? 'RECORDING' : state.ended ? 'STOP / ENDED' : live && !audioStarted ? 'STARTING' : state.phase;
   if (phase.textContent !== label) phase.textContent = label;
 }
 
 function send(message: Command, id = ++requestId, transfer: Transferable[] = []) {
+  if (recording && message.type !== 'recordStart' && message.type !== 'recordFrame' && message.type !== 'waveformWidth'
+      && message.type !== 'watchEventErrors' && message.type !== 'clearEventErrors') return;
   worker?.postMessage({ ...message, sessionId, requestId: id } satisfies Request, transfer);
 }
 
@@ -125,7 +141,7 @@ eventErrors.addEventListener('beforetoggle', event => {
 });
 
 function structural(message: Command) {
-  if (!state.selection || pending) return;
+  if (!state.selection || pending || recording) return;
   showError('');
   const id = ++requestId;
   pending = { id, type: message.type };
@@ -134,7 +150,7 @@ function structural(message: Command) {
 }
 
 async function transport(type: 'play' | 'pause' | 'synth') {
-  if (!state.selection || pending) return;
+  if (!state.selection || pending || recording) return;
   if (type === 'pause') {
     panels.releasePianos();
     detachAudio(true);
@@ -215,6 +231,21 @@ function restoreCatalogs(snapshot: Snapshot) {
 
 function workerMessage(message: WorkerMessage) {
   if (message.sessionId !== sessionId) return;
+  if (message.type === 'recordFrame') {
+    const frame = recording?.frame;
+    if (frame?.id !== message.requestId) return;
+    if (message.snapshot) {
+      restoreCatalogs(message.snapshot);
+      panels.apply(message.snapshot, state.settings.speedMilli);
+    }
+    frame.resolve(message);
+    return;
+  }
+  if (message.type === 'error' && recording &&
+      (message.requestId === recording.startId || message.requestId === recording.frame?.id)) {
+    failRecording(new Error(message.reason));
+    return;
+  }
   if (message.type === 'eventErrors') {
     showEventErrorCount(message.count);
     const list = message.list;
@@ -292,6 +323,7 @@ function workerMessage(message: WorkerMessage) {
 }
 
 function workerFailed(event: ErrorEvent) {
+  failRecording(new Error(event.message || 'The synthesis worker crashed'));
   detachAudio();
   pending = undefined;
   engineReady = false;
@@ -315,7 +347,7 @@ function workerFailed(event: ErrorEvent) {
 }
 
 async function editPlaylist(command: PlaylistCommand) {
-  if (pending) { playlist.setError('Wait for the current action to finish.'); return; }
+  if (pending || recording) { playlist.setError('Wait for the current action to finish.'); return; }
   playlist.setError('');
   showError('');
   const id = ++requestId;
@@ -550,6 +582,57 @@ window.addEventListener('drop', event => {
   if (fileDialog.open) closeFileDialog();
 });
 
+function failRecording(error: Error) {
+  recording?.controller.abort(error);
+  recording?.frame?.reject(error);
+}
+
+async function startRecording() {
+  if (!worker || !state.selection || pending || recording) return;
+  const { clientWidth: width, clientHeight: height } = document.documentElement;
+  const { sampleRate } = state.settings;
+  const job: RecordingJob = { controller: new AbortController(), startId: ++requestId };
+  panels.releasePianos();
+  detachAudio();
+  recording = job;
+  showError('');
+  recordProgress.textContent = 'Preparing recording…';
+  recordProgress.hidden = false;
+  panels.resetScroll();
+  updateControls();
+  send({ type: 'recordStart' }, job.startId);
+  try {
+    const blob = await recordViewport(width, height, sampleRate, job.controller.signal, async () => {
+      const frame = job.frame = { id: ++requestId, ...Promise.withResolvers<RecordingFrame>() };
+      send({ type: 'recordFrame' }, frame.id);
+      try { return await frame.promise; }
+      finally { job.frame = undefined; }
+    }, seconds => {
+      recordProgress.textContent = seconds === recordingSeconds ? 'Finishing video…' : `Recording… ${seconds} / ${recordingSeconds} s`;
+    });
+    job.controller.signal.throwIfAborted();
+    recordDownload.href = URL.createObjectURL(blob);
+    recordResult.showModal();
+  } catch (error) {
+    showError(`Cannot record video: ${reason(error)}`);
+  } finally {
+    recording = undefined;
+    if (worker) {
+      const id = ++requestId;
+      pending = { id, type: 'recordStop' };
+      send({ type: 'recordStop' }, id);
+    }
+    recordProgress.hidden = true;
+    updateControls();
+  }
+}
+
+record.addEventListener('click', () => { void startRecording(); });
+recordResult.addEventListener('close', () => {
+  URL.revokeObjectURL(recordDownload.href);
+  recordDownload.removeAttribute('href');
+});
+
 function draw() {
   requestAnimationFrame(draw);
   const next = timeline.consume();
@@ -568,4 +651,8 @@ play.addEventListener('click', () => {
 });
 secondaryAction(play, () => { void transport(state.phase === 'SYNTH' ? 'play' : 'synth'); });
 window.addEventListener('blur', () => panels.releasePianos());
-window.addEventListener('pagehide', () => { worker?.terminate(); audio.close(); });
+window.addEventListener('pagehide', () => {
+  failRecording(new Error('The page was closed'));
+  worker?.terminate();
+  audio.close();
+});

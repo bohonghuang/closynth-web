@@ -32,6 +32,9 @@
             </button>
             <button id="event-error-badge" type="button" popovertarget="event-errors" hidden></button>
           </div>
+          <button id="record" type="button" disabled aria-label="Record one minute" title="Record one minute">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg>
+          </button>
           <output id="phase" class="sr-only" aria-live="polite">STOP</output>
         </div>
         <input id="file" type="file" aria-label="Add music libraries or one library with song files" multiple hidden>
@@ -198,6 +201,12 @@
           <button id="song-submit" type="submit">Add songs</button>
         </div>
       </form>
+    </dialog>
+    <output id="record-progress" role="status" hidden data-record-overlay></output>
+    <dialog id="record-result" aria-labelledby="record-heading" data-record-overlay>
+      <h2 id="record-heading">Video ready</h2>
+      <a id="record-download" download="closynth.webm">Download video</a>
+      <form method="dialog"><button type="submit">Close</button></form>
     </dialog>
     <script type="module" src="./src/main.ts"></script>
   </body>
