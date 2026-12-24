@@ -105,6 +105,7 @@ h2 { font-size: 1rem; color: var(--accent); }
 #record-dialog.is-exporting .file-actions { margin: 0; }
 #record-dialog.is-exporting #record-submit { min-inline-size: 10rem; background: linear-gradient(to right, #4c366c var(--progress), var(--control) var(--progress)); }
 .export-canvas { position: fixed; inset: 0; margin: auto; inline-size: min(100vw, calc(100dvh * 16 / 9)); block-size: auto; }
+.export-canvas.is-final { cursor: pointer; }
 #play[data-mode="PLAY"] { color: var(--danger); }
 #play[data-mode="SYNTH"] { color: #ffd766; }
 #play:not([data-mode="PLAY"]) .pause-icon, #play[data-mode="PLAY"] .play-icon { display: none; }

@@ -87,6 +87,7 @@ export async function recordViewport(app: HTMLElement, options: RecordingOptions
   const capture = videoOptions && viewportCapture(app, videoOptions.width, videoOptions.height, videoOptions.dpi);
   const cancel = () => { void output.cancel().catch(() => {}); };
   signal.addEventListener('abort', cancel, { once: true });
+  let finished = false;
   try {
     const video = capture && encoding && new CanvasSource(capture.canvas, encoding);
     if (video) output.addVideoTrack(video, { frameRate: recordingFps });
@@ -110,12 +111,14 @@ export async function recordViewport(app: HTMLElement, options: RecordingOptions
     await output.finalize();
     signal.throwIfAborted();
     const extension = format instanceof OggOutputFormat && codec === 'opus' ? '.opus' : format.fileExtension;
-    return { blob: new Blob([target.buffer!], { type: format.mimeType }), extension };
+    const blob = new Blob([target.buffer!], { type: format.mimeType });
+    finished = true;
+    return { blob, extension, capture };
   } catch (error) {
     await output.cancel();
     throw error;
   } finally {
     signal.removeEventListener('abort', cancel);
-    capture?.close();
+    if (!finished) capture?.close();
   }
 }

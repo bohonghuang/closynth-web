@@ -31,12 +31,15 @@ test('video frames select the matching engine block without splitting or driftin
 });
 
 test('retains the last partial block and leaves the rest of the video silent', () => {
-  const source = new RecordingSource(360, 4, pcm => {
-    pcm.set([1, -1, 2, -2, 3, -3, 4, -4]);
+  const source = new RecordingSource(360, 7, pcm => {
+    pcm.set([1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7]);
     return true;
   }, () => ({ finished: true }));
-  assert.deepEqual(source.next(), { start: 0, pcm: Float32Array.of(1, -1, 2, -2, 3, -3, 4, -4, 0, 0, 0, 0), snapshot: { finished: true } });
-  assert.deepEqual(source.next(), { start: 6, pcm: new Float32Array(12), snapshot: undefined });
+  assert.deepEqual(source.next(), { start: 0, pcm: Float32Array.of(1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6), snapshot: { finished: true } });
+  assert.equal(source.done, false);
+  assert.deepEqual(source.next(), { start: 6, pcm: Float32Array.of(7, -7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), snapshot: undefined });
+  assert.equal(source.done, true);
+  assert.deepEqual(source.next(), { start: 12, pcm: new Float32Array(12), snapshot: undefined });
 });
 
 test('audio-only batches preserve adjacent stereo samples at the requested rate', () => {

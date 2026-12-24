@@ -11,7 +11,7 @@ export class RecordingSource {
   private blockNumber = 0;
   private displayedBlock = 0;
   private frame = 0;
-  ended = false;
+  private ended = false;
 
   constructor(rate: number, blockSize: number, render: (pcm: Float32Array<ArrayBuffer>) => boolean,
               snapshot?: () => Snapshot) {
@@ -21,6 +21,8 @@ export class RecordingSource {
     this.block = new Float32Array(2 * blockSize);
     this.offset = this.block.length;
   }
+
+  get done() { return this.ended && this.offset === this.block.length; }
 
   private available() {
     if (this.offset !== this.block.length) return true;

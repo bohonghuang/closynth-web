@@ -34,6 +34,7 @@ let download: AbortController | undefined;
 const alert = element('error');
 const phase = element('phase');
 const play = element<HTMLButtonElement>('play');
+const app = element('app');
 const record = element<HTMLButtonElement>('record');
 const recordDialog = element<HTMLDialogElement>('record-dialog');
 const recordForm = element<HTMLFormElement>('record-form');
@@ -117,7 +118,7 @@ function updateControls() {
   play.setAttribute('aria-label', action);
   play.title = state.phase === 'SYNTH' ? 'Click, right-click, or hold to exit Synth'
     : `${action} · right-click, hold, or Shift+Enter: Enter Synth`;
-  const label = recording ? 'RECORDING' : state.ended ? 'STOP / ENDED' : live && !audioStarted ? 'STARTING' : state.phase;
+  const label = state.ended ? 'STOP / ENDED' : live && activeEpoch && !audioStarted ? 'STARTING' : state.phase;
   if (phase.textContent !== label) phase.textContent = label;
 }
 
@@ -232,6 +233,10 @@ function restoreCatalogs(snapshot: Snapshot) {
   }
 }
 
+function applySnapshot(snapshot: Snapshot) {
+  panels.apply(snapshot, state.settings.speedMilli);
+}
+
 function workerMessage(message: WorkerMessage) {
   if (message.sessionId !== sessionId) return;
   if (message.type === 'recordFrame') {
@@ -239,7 +244,7 @@ function workerMessage(message: WorkerMessage) {
     if (frame?.id !== message.requestId) return;
     if (message.snapshot) {
       restoreCatalogs(message.snapshot);
-      panels.apply(message.snapshot, state.settings.speedMilli);
+      applySnapshot(message.snapshot);
     }
     frame.resolve(message);
     return;
@@ -321,7 +326,7 @@ function workerMessage(message: WorkerMessage) {
   }
   playlist.setSelected(state.selection);
   controls.apply(state.settings);
-  if (message.snapshot) panels.apply(message.snapshot, state.settings.speedMilli);
+  if (message.snapshot) applySnapshot(message.snapshot);
   updateControls();
 }
 
@@ -381,7 +386,7 @@ async function editPlaylist(command: PlaylistCommand) {
 }
 
 function openFiles(files: File[]) {
-  if (recordDialog.open) return;
+  if (recordDialog.open || app.inert) return;
   if (files.length) void editPlaylist({ type: 'addLibraries', files });
 }
 
@@ -575,7 +580,7 @@ window.addEventListener('drop', event => {
   const data = event.dataTransfer;
   if (!data?.types.includes('Files')) return;
   event.preventDefault();
-  if (recordDialog.open) return;
+  if (recordDialog.open || app.inert) return;
   const items = Array.from(data.items).filter(item => item.kind === 'file');
   if (items.some(item => item.webkitGetAsEntry()?.isDirectory)) {
     playlist.setError('Open music files, not directories');
@@ -596,6 +601,7 @@ async function startRecording() {
   if (!worker || !state.selection || pending || recording) return;
   recordError.hidden = true;
   let job: RecordingJob | undefined;
+  let keepFrame = false;
   try {
     const options = recordingOptions(recordForm);
     job = recording = { controller: new AbortController(), startId: ++requestId };
@@ -609,7 +615,7 @@ async function startRecording() {
     recordSubmit.textContent = '0% · Cancel';
     updateControls();
     send({ type: 'recordStart', sampleRate: options.sampleRate, video: !!options.video }, job.startId);
-    const { blob, extension } = await recordViewport(element('app'), options, job.controller.signal, async () => {
+    const { blob, extension, capture } = await recordViewport(app, options, job.controller.signal, async () => {
       const current = job!;
       const frame = current.frame = { id: ++requestId, ...Promise.withResolvers<RecordingFrame>() };
       send({ type: 'recordFrame' }, frame.id);
@@ -627,6 +633,8 @@ async function startRecording() {
     link.click();
     setTimeout(URL.revokeObjectURL, 60_000, link.href);
     recordDialog.close();
+    capture?.showFinal(record);
+    keepFrame = !!capture;
   } catch (error) {
     if (job?.controller.signal.reason instanceof DOMException && job.controller.signal.reason.name === 'AbortError') {
       recordDialog.close();
@@ -640,7 +648,7 @@ async function startRecording() {
       if (worker) {
         const id = ++requestId;
         pending = { id, type: 'recordStop' };
-        send({ type: 'recordStop' }, id);
+        send({ type: 'recordStop', keepFrame }, id);
       }
       recordOptions.hidden = recordClose.hidden = false;
       recordDialog.classList.remove('is-exporting');
@@ -671,7 +679,7 @@ recordForm.addEventListener('submit', event => {
 function draw() {
   requestAnimationFrame(draw);
   const next = timeline.consume();
-  if (next) panels.apply(next, state.settings.speedMilli);
+  if (next) applySnapshot(next);
 }
 requestAnimationFrame(draw);
 

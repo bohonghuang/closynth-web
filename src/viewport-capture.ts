@@ -55,8 +55,16 @@ export function viewportCapture(app: HTMLElement, width: number, height: number,
     }
     ctx.restore();
   }
+  function close() {
+    app.removeAttribute('drawable');
+    app.style.removeProperty('width');
+    app.style.removeProperty('height');
+    parent.moveBefore(app, canvas);
+    canvas.remove();
+  }
   return {
     canvas,
+    close,
     async paint(signal: AbortSignal) {
       signal.throwIfAborted();
       const done = Promise.withResolvers<void>();
@@ -77,12 +85,27 @@ export function viewportCapture(app: HTMLElement, width: number, height: number,
         signal.removeEventListener('abort', abort);
       }
     },
-    close() {
-      app.removeAttribute('drawable');
-      app.style.removeProperty('width');
-      app.style.removeProperty('height');
-      parent.moveBefore(app, canvas);
-      canvas.remove();
+    showFinal(returnFocus: HTMLElement) {
+      // The existing backing surface still contains the last encoder input. Do not repaint it
+      // when switching the live transport back to pause or restoring its sample rate.
+      app.inert = true;
+      canvas.classList.add('is-final');
+      canvas.tabIndex = 0;
+      canvas.setAttribute('role', 'button');
+      canvas.title = 'Final video frame — click or press Esc to return to the player';
+      canvas.setAttribute('aria-label', 'Final video frame. Return to the player');
+      const dismiss = () => {
+        close();
+        app.inert = false;
+        returnFocus.focus();
+      };
+      canvas.addEventListener('click', dismiss, { once: true });
+      canvas.addEventListener('keydown', event => {
+        if (!['Escape', 'Enter', ' ', 'Tab'].includes(event.key)) return;
+        event.preventDefault();
+        dismiss();
+      });
+      canvas.focus({ focusVisible: false } as FocusOptions);
     },
   };
 }
