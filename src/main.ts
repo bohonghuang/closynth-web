@@ -113,7 +113,8 @@ function updateRecordButton() {
 }
 
 function updateControls() {
-  const busy = !!pending || !!recording;
+  // The modal blocks interaction during export. Keep the captured player at its normal opacity.
+  const busy = !!pending;
   const idle = !!state.selection && !busy;
   const live = state.phase === 'PLAY' || state.phase === 'SYNTH';
   const suspended = live && activeEpoch !== 0 && audio.suspended;

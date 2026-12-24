@@ -6,7 +6,7 @@ import type { Settings, WorkerMessage } from './protocol.ts';
 import { viewportCapture } from './viewport-capture.ts';
 
 export type RecordingFrame = Extract<WorkerMessage, { type: 'recordFrame' }>;
-const formats = { mkv: MkvOutputFormat, mp4: Mp4OutputFormat, webm: WebMOutputFormat, wav: WavOutputFormat };
+const formats = { mkv: MkvOutputFormat, mp4: Mp4OutputFormat, webm: WebMOutputFormat };
 interface RecordingOptions {
   container: keyof typeof formats | 'auto';
   duration: number;
