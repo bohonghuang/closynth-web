@@ -17,6 +17,7 @@ export function viewportCapture(app: HTMLElement, width: number, height: number,
   if (!supportsVideoExport()) throw new Error('This browser does not support HTML-in-Canvas video export.');
   const canvas = document.createElement('canvas') as DrawableCanvas;
   canvas.className = 'export-canvas';
+  canvas.style.setProperty('--export-aspect', String(width / height));
   canvas.setAttribute('content', 'drawable');
   canvas.width = width;
   canvas.height = height;
@@ -84,28 +85,6 @@ export function viewportCapture(app: HTMLElement, width: number, height: number,
         canvas.removeEventListener('paint', draw);
         signal.removeEventListener('abort', abort);
       }
-    },
-    showFinal(returnFocus: HTMLElement) {
-      // The existing backing surface still contains the last encoder input. Do not repaint it
-      // when switching the live transport back to pause or restoring its sample rate.
-      app.inert = true;
-      canvas.classList.add('is-final');
-      canvas.tabIndex = 0;
-      canvas.setAttribute('role', 'button');
-      canvas.title = 'Final video frame — click or press Esc to return to the player';
-      canvas.setAttribute('aria-label', 'Final video frame. Return to the player');
-      const dismiss = () => {
-        close();
-        app.inert = false;
-        returnFocus.focus();
-      };
-      canvas.addEventListener('click', dismiss, { once: true });
-      canvas.addEventListener('keydown', event => {
-        if (!['Escape', 'Enter', ' ', 'Tab'].includes(event.key)) return;
-        event.preventDefault();
-        dismiss();
-      });
-      canvas.focus({ focusVisible: false } as FocusOptions);
     },
   };
 }

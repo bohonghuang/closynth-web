@@ -2,9 +2,9 @@
 import { AudioEpoch } from './audio-clock.ts';
 import { stagePianoNote, type PendingPianoNotes } from './piano-input.ts';
 import { activeWaveform, defaults, reason, waveformModes,
-  type Engine, type PlaylistUpdate, type Request, type State, type WorkerMessage } from './protocol.ts';
+  type Engine, type LibraryInfo, type PlaylistUpdate, type Request, type State, type WorkerMessage } from './protocol.ts';
 import { VisualGrid } from './visual-clock.ts';
-import { RecordingSource, recordingFps } from './recording-source.ts';
+import { RecordingSource } from './recording-source.ts';
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 let sessionId: number;
@@ -14,7 +14,7 @@ let frameSize = 0;
 let waveformWidth = 0;
 const state: State = { phase: 'STOP', ended: false, draining: false, selection: null, settings: { ...defaults } };
 let audioEpoch: AudioEpoch | undefined;
-let recording: { source: RecordingSource; batch: number; playbackRate: number } | undefined;
+let recording: { source: RecordingSource; batch: number } | undefined;
 let visualGrid: VisualGrid | undefined;
 let awaitingAudio = false;
 let lastEpoch = 0;
@@ -192,60 +192,47 @@ async function control(request: Exclude<Request, { type: 'addLibraries' }>) {
     case 'recordStart': {
       releasePiano();
       detach();
-      state.phase = 'PAUSE';
+      recording = undefined;
+      state.phase = state.selection ? 'PAUSE' : 'STOP';
       audio = 'detach';
-      const playbackRate = state.settings.sampleRate;
-      const settings = { ...state.settings, sampleRate: request.sampleRate };
-      const rateChanged = request.sampleRate !== playbackRate;
-      const size = rateChanged ? engine.configure(settings) : frameSize;
-      try { engine.resetSong(); }
-      catch (error) {
-        if (rateChanged) engine.configure(state.settings);
-        throw error;
+      if (state.selection?.library === request.library && state.selection.song === request.song) {
+        engine.resetSong();
+      } else {
+        const { song, frameSize: size } = engine.selectSong(request.library, request.song, state.settings);
+        state.selection = { library: request.library, song };
+        frameSize = size;
+        publishEventErrors(true);
       }
-      state.settings = settings;
       state.phase = 'PLAY';
       state.ended = false;
       catalogs.clear();
+      const { sampleRate, fps } = state.settings;
       const mode = request.video ? activeWaveform(state.settings) : undefined;
       const scopeMode = mode === 'channel' || mode === 'voice' ? waveformModes[mode] : 0;
-      const source = new RecordingSource(request.sampleRate, size,
+      const source = new RecordingSource(sampleRate, fps, frameSize,
         pcm => engine.renderInto(pcm, false, false, scopeMode), request.video ? () => captureSnapshot(true) : undefined);
-      recording = { source, batch: request.video ? 1 : recordingFps, playbackRate };
+      recording = { source, batch: request.video ? 1 : fps };
+      capture = true;
       break;
     }
     case 'recordFrame': {
       if (!recording) throw new Error('The recording has not started');
-      const { source, batch } = recording;
-      const reachedEnd = source.done && !state.ended;
-      const frame = source.next(batch);
-      if (reachedEnd) {
-        state.phase = 'STOP';
-        state.ended = true;
-        if (batch === 1) frame.snapshot = captureSnapshot();
-        publish(null, 'detach', false);
-      }
+      const frame = recording.source.next(recording.batch);
       const transfer: Transferable[] = [frame.pcm.buffer];
       if (frame.snapshot?.waveform) transfer.push(frame.snapshot.waveform.traces.buffer);
       scope.postMessage({ type: 'recordFrame', sessionId, requestId: id, ...frame } satisfies WorkerMessage, transfer);
       return;
     }
-    case 'recordStop': {
-      const finished = recording;
-      recording = undefined;
-      if (finished) {
-        if (finished.playbackRate !== state.settings.sampleRate) {
-          const settings = { ...state.settings, sampleRate: finished.playbackRate };
-          frameSize = engine.configure(settings);
-          state.settings = settings;
-        }
-        state.ended = finished.source.done;
+    case 'recordStop':
+      if (recording) {
+        state.ended = recording.source.done;
         state.phase = state.ended ? 'STOP' : 'PAUSE';
-        capture = !request.keepFrame;
-      } else capture = true;
-      publishEventErrors();
+        recording = undefined;
+      }
+      audio = 'detach';
+      capture = !!state.selection;
+      if (state.selection) publishEventErrors();
       break;
-    }
     case 'synth':
       if (state.draining) break;
       releasePiano();
@@ -281,13 +268,18 @@ async function control(request: Exclude<Request, { type: 'addLibraries' }>) {
       playlist = { removed: request.library };
       if (state.selection?.library === request.library) { clearPlayer(); audio = 'detach'; }
       break;
-    case 'removeSong':
-      playlist = { libraries: [engine.removeSong(request.library, request.song)] };
-      if (state.selection?.library === request.library && state.selection.song === request.song) {
-        clearPlayer();
-        audio = 'detach';
+    case 'removeSongs': {
+      const libraries = new Map<number, LibraryInfo>();
+      for (const { library, song } of request.songs) {
+        libraries.set(library, engine.removeSong(library, song));
+        if (state.selection?.library === library && state.selection.song === song) {
+          clearPlayer();
+          audio = 'detach';
+        }
       }
+      playlist = { libraries: [...libraries.values()] };
       break;
+    }
     case 'configure': {
       const rateChanged = request.settings.sampleRate !== state.settings.sampleRate;
       const fpsChanged = request.settings.fps !== state.settings.fps;

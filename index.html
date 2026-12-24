@@ -204,33 +204,56 @@
         </div>
       </form>
     </dialog>
-    <dialog id="record-dialog" aria-label="Export">
+    <dialog id="record-dialog" aria-labelledby="record-heading">
       <form id="record-form" novalidate>
+        <header class="record-titlebar">
+          <h2 id="record-heading">Export</h2>
+          <button id="record-close" class="icon-button" type="button" aria-label="Close export">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
         <fieldset id="record-options" aria-label="Export options">
-          <div class="record-types">
-            <label><input id="record-video" name="video" type="checkbox"> Video</label>
-            <label><input type="checkbox" checked disabled> Audio</label>
+          <div class="record-row">
+            <div class="record-types">
+              <label><input id="record-video" name="video" type="checkbox"> Video</label>
+              <label><input type="checkbox" checked disabled> Audio</label>
+            </div>
+            <div class="record-duration" role="group" aria-label="Duration limit">
+              <div class="record-pair"><input class="numeric-field" name="hours" type="number" min="0" max="99" value="0" required aria-label="Hours"><span aria-hidden="true">h</span></div>
+              <div class="record-pair"><input class="numeric-field" name="minutes" type="number" min="0" max="59" value="1" required aria-label="Minutes"><span aria-hidden="true">m</span></div>
+              <div class="record-pair"><input class="numeric-field" name="seconds" type="number" min="0" max="59" value="0" required aria-label="Seconds"><span aria-hidden="true">s</span></div>
+            </div>
           </div>
           <p id="record-video-help" hidden>Video needs Chromium with HTML-in-Canvas enabled.</p>
-          <label>Duration (seconds) <input name="duration" type="number" min="1" step="1" value="60" required></label>
-          <label>Container <select name="container"><option value="auto" selected>Auto</option><option value="mkv">Matroska (MKV)</option><option value="mp4">MP4</option><option value="webm">WebM</option><option value="wav">WAV</option></select></label>
+          <label class="record-container">Container <select name="container"><option value="auto">Auto</option><option value="mkv">Matroska (MKV)</option><option value="mp4">MP4</option><option value="webm">WebM</option><option value="wav">WAV</option></select></label>
           <fieldset id="record-video-options">
             <legend>Video</legend>
-            <label>Encoder <select name="videoCodec"><option value="auto">Auto (prefer hardware)</option><option value="avc">H.264</option><option value="vp8">VP8</option><option value="vp9">VP9</option><option value="av1">AV1</option><option value="hevc">HEVC</option></select></label>
-            <label>Resolution <select name="height"><option value="480">480p</option><option value="720" selected>720p</option><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">2160p</option></select></label>
-            <label>Bitrate (kb/s) <input name="videoBitrate" type="number" value="5000"></label>
-            <label>DPI <input name="dpi" type="number" value="80"></label>
+            <div class="record-row">
+              <label class="record-encoder">Encoder <select name="videoCodec"><option value="auto">Auto</option><option value="avc">H.264</option><option value="vp8">VP8</option><option value="vp9">VP9</option><option value="av1">AV1</option><option value="hevc">HEVC</option></select></label>
+              <div class="record-pair"><label for="video-bitrate">Bitrate (kb/s)</label><input id="video-bitrate" class="numeric-field" name="videoBitrate" type="number" min="1" max="1000000" value="5000" required aria-label="Video bitrate (kb/s)"></div>
+            </div>
+            <div class="record-row">
+              <div class="record-resolution" role="group" aria-label="Resolution">
+                <span>Resolution</span>
+                <input class="numeric-field" name="width" type="number" min="2" max="8192" value="1280" required aria-label="Width">
+                <span aria-hidden="true">×</span>
+                <input class="numeric-field" name="height" type="number" min="2" max="8192" value="720" required aria-label="Height">
+              </div>
+              <div class="record-pair"><label for="record-dpi">DPI</label><input id="record-dpi" class="numeric-field" name="dpi" type="number" min="24" max="600" value="80" required aria-label="DPI"></div>
+            </div>
           </fieldset>
           <fieldset>
             <legend>Audio</legend>
-            <label>Encoder <select name="audioCodec"><option value="pcm-s16">PCM (16-bit)</option><option value="opus">Opus</option><option value="aac">AAC</option><option value="flac">FLAC</option></select></label>
-            <label>Bitrate (kb/s) <input name="audioBitrate" type="number" value="160" title="Used for compressed audio"></label>
-            <label>Sample rate (Hz) <input id="record-rate" name="sampleRate" type="number" value="32000"></label>
+            <div class="record-row">
+              <label class="record-encoder">Encoder <select name="audioCodec"><option value="pcm-s16">PCM (16-bit)</option><option value="opus">Opus</option><option value="aac">AAC</option><option value="flac">FLAC</option></select></label>
+              <div class="record-pair"><label for="audio-bitrate">Bitrate (kb/s)</label><input id="audio-bitrate" class="numeric-field" name="audioBitrate" type="number" min="1" max="10000" value="160" required aria-label="Audio bitrate (kb/s)"></div>
+            </div>
           </fieldset>
         </fieldset>
         <p id="record-error" role="alert" hidden></p>
-        <div class="file-actions">
-          <button id="record-close" type="button">Close</button>
+        <p id="record-status" class="truncate" hidden></p>
+        <progress id="record-progress" aria-label="Export progress" max="100" value="0" hidden></progress>
+        <div id="record-actions" class="file-actions">
           <button id="record-submit" type="submit">Export</button>
         </div>
       </form>

@@ -2,8 +2,7 @@
 import { AdtsOutputFormat, AudioSample, AudioSampleSource, BufferTarget, canEncodeVideo, CanvasSource, FlacOutputFormat,
   MkvOutputFormat, Mp4OutputFormat, OggOutputFormat, Output, WavOutputFormat, WebMOutputFormat,
   type AudioCodec, type OutputFormat, type VideoCodec } from 'mediabunny';
-import type { WorkerMessage } from './protocol.ts';
-import { recordingFps } from './recording-source.ts';
+import type { Settings, WorkerMessage } from './protocol.ts';
 import { viewportCapture } from './viewport-capture.ts';
 
 export type RecordingFrame = Extract<WorkerMessage, { type: 'recordFrame' }>;
@@ -12,6 +11,7 @@ interface RecordingOptions {
   container: keyof typeof formats | 'auto';
   duration: number;
   sampleRate: number;
+  fps: number;
   audio: { codec: AudioCodec; bitrate: number };
   video?: VideoOptions;
 }
@@ -23,36 +23,28 @@ interface VideoOptions {
   dpi: number;
 }
 
-export function recordingOptions(form: HTMLFormElement): RecordingOptions {
+export function recordingOptions(form: HTMLFormElement, { sampleRate, fps }: Settings): RecordingOptions {
+  if (!form.reportValidity()) throw new Error('Check the highlighted export settings.');
   const fields = new FormData(form);
   const video = fields.has('video');
-  const height = Number(fields.get('height'));
-  const sampleRate = Number(fields.get('sampleRate'));
-  if (!Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 96000) {
-    throw new Error('Sample rate must be a whole number from 8000 to 96000 Hz.');
-  }
-  const duration = Number(fields.get('duration'));
-  if (!Number.isInteger(duration) || duration < 1 || !Number.isSafeInteger(duration * sampleRate)) {
-    throw new Error('Enter a valid duration in whole seconds (at least 1).');
-  }
-  const dpi = Number(fields.get('dpi'));
-  if (video && (!Number.isFinite(dpi) || dpi < 24 || dpi > 600)) throw new Error('DPI must be between 24 and 600.');
+  const duration = Number(fields.get('hours')) * 3600 + Number(fields.get('minutes')) * 60 + Number(fields.get('seconds'));
+  if (duration < 1) throw new Error('Enter a duration of at least one second.');
   return {
-    container: fields.get('container') as RecordingOptions['container'], duration, sampleRate,
+    container: fields.get('container') as RecordingOptions['container'], duration, sampleRate, fps,
     audio: { codec: fields.get('audioCodec') as AudioCodec, bitrate: Number(fields.get('audioBitrate')) * 1000 },
     video: video ? { codec: fields.get('videoCodec') as VideoOptions['codec'], bitrate: Number(fields.get('videoBitrate')) * 1000,
-      width: 2 * Math.round(height * 8 / 9), height, dpi } : undefined,
+      width: Number(fields.get('width')), height: Number(fields.get('height')), dpi: Number(fields.get('dpi')) } : undefined,
   };
 }
 
-async function videoEncoder(format: OutputFormat, { codec, width, height, bitrate }: VideoOptions, signal: AbortSignal) {
+async function videoEncoder(format: OutputFormat, { codec, width, height, bitrate }: VideoOptions, fps: number, signal: AbortSignal) {
   const ordinary: VideoCodec[] = ['avc', 'vp8', 'vp9', 'av1', 'hevc'];
   const candidates = codec === 'auto' ? ordinary.filter(item => format.getSupportedCodecs().includes(item)) : [codec];
   for (const hardwareAcceleration of ['prefer-hardware', 'no-preference'] as const) {
     for (const candidate of candidates) {
       signal.throwIfAborted();
       const config = { bitrate, hardwareAcceleration, latencyMode: 'realtime' } as const;
-      if (await canEncodeVideo(candidate, { ...config, width, height, frameRate: recordingFps })) {
+      if (await canEncodeVideo(candidate, { ...config, width, height, frameRate: fps })) {
         return { codec: candidate, ...config };
       }
     }
@@ -74,9 +66,9 @@ export function automaticFormat(video: VideoCodec | undefined, audio: AudioCodec
 
 export async function recordViewport(app: HTMLElement, options: RecordingOptions, signal: AbortSignal,
                                      next: () => Promise<RecordingFrame>, progress: (percent: number) => void) {
-  const { container, duration, sampleRate, audio: audioOptions, video: videoOptions } = options;
+  const { container, duration, sampleRate, fps, audio: audioOptions, video: videoOptions } = options;
   const explicit = container === 'auto' ? undefined : new formats[container]();
-  const encoding = videoOptions && await videoEncoder(explicit ?? new MkvOutputFormat(), videoOptions, signal);
+  const encoding = videoOptions && await videoEncoder(explicit ?? new MkvOutputFormat(), videoOptions, fps, signal);
   signal.throwIfAborted();
   const format = explicit ?? automaticFormat(encoding?.codec, audioOptions.codec);
   const target = new BufferTarget();
@@ -87,38 +79,36 @@ export async function recordViewport(app: HTMLElement, options: RecordingOptions
   const capture = videoOptions && viewportCapture(app, videoOptions.width, videoOptions.height, videoOptions.dpi);
   const cancel = () => { void output.cancel().catch(() => {}); };
   signal.addEventListener('abort', cancel, { once: true });
-  let finished = false;
   try {
     const video = capture && encoding && new CanvasSource(capture.canvas, encoding);
-    if (video) output.addVideoTrack(video, { frameRate: recordingFps });
+    if (video) output.addVideoTrack(video, { frameRate: fps });
     await output.start();
-    const frames = video ? duration * recordingFps : duration;
+    const frames = video ? duration * fps : duration;
     for (let frame = 0; frame < frames; frame++) {
       signal.throwIfAborted();
-      const { start, pcm, snapshot } = await next();
+      const { start, pcm, snapshot, done } = await next();
       signal.throwIfAborted();
+      if (!pcm.length) break;
       // The worker renders directly at this rate. Do not resample or relabel its PCM.
       const sample = new AudioSample({ data: pcm, format: 'f32', sampleRate, numberOfChannels: 2, timestamp: start / sampleRate });
       try {
         if (capture && (frame === 0 || snapshot)) await capture.paint(signal);
-        const packets = [audio.add(sample)];
-        if (video) packets.push(video.add(frame / recordingFps, 1 / recordingFps));
-        await Promise.all(packets);
+        if (video) await Promise.all([audio.add(sample), video.add(frame / fps, 1 / fps)]);
+        else await audio.add(sample);
       } finally { sample.close(); }
-      progress(Math.floor((frame + 1) * 100 / frames));
+      progress(done ? 100 : Math.floor((frame + 1) * 100 / frames));
+      if (done) break;
     }
     signal.throwIfAborted();
     await output.finalize();
     signal.throwIfAborted();
     const extension = format instanceof OggOutputFormat && codec === 'opus' ? '.opus' : format.fileExtension;
-    const blob = new Blob([target.buffer!], { type: format.mimeType });
-    finished = true;
-    return { blob, extension, capture };
+    return { blob: new Blob([target.buffer!], { type: format.mimeType }), extension };
   } catch (error) {
     await output.cancel();
     throw error;
   } finally {
     signal.removeEventListener('abort', cancel);
-    if (!finished) capture?.close();
+    capture?.close();
   }
 }

@@ -45,7 +45,7 @@ function iconButton(label: string, path: string, action: () => void) {
   return button;
 }
 
-function playButton(name: string, svg: SVGSVGElement, play: () => void) {
+function playButton(name: string, svg: SVGSVGElement, play: (event: MouseEvent) => void) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'playlist-play';
@@ -58,13 +58,18 @@ function playButton(name: string, svg: SVGSVGElement, play: () => void) {
   return button;
 }
 
-interface SongRow {
+interface PlaylistRow {
+  name: string;
   match: string;
   item: HTMLLIElement;
   play: HTMLButtonElement;
 }
 
-interface Branch extends SongRow {
+interface SongRow extends PlaylistRow {
+  selection: Selection;
+}
+
+interface Branch extends PlaylistRow {
   list: HTMLOListElement;
   toggle: HTMLButtonElement;
   expanded: boolean;
@@ -93,12 +98,14 @@ export class Playlist {
   private readonly songSources = element('song-sources');
   private readonly branches = new Map<number, Branch>();
   private targetLibrary = 0;
-  private selected: HTMLButtonElement | undefined;
+  private playing: HTMLButtonElement | undefined;
+  private readonly selected = new Set<SongRow>();
+  private anchor: SongRow | undefined;
   private busy = false;
   private opened = false;
   private savedScroll = 0;
 
-  constructor(private readonly edit: (command: Edit) => void) {
+  constructor(private readonly edit: (command: Edit) => void, private readonly selectionChanged: () => void) {
     this.toggle.addEventListener('click', () => {
       if (this.opened) {
         this.close();
@@ -143,14 +150,19 @@ export class Playlist {
 
   apply(update: PlaylistUpdate): void {
     if (update.removed !== undefined) {
-      this.branches.get(update.removed)?.item.remove();
-      this.branches.delete(update.removed);
+      const branch = this.branches.get(update.removed);
+      if (branch) {
+        for (const row of branch.songs.values()) this.forget(row);
+        branch.item.remove();
+        this.branches.delete(update.removed);
+      }
     }
     for (const library of update.libraries ?? []) {
       const branch = this.branches.get(library.id) ?? this.addBranch(library);
       const ids = new Set(library.songs.map(song => song.id));
       for (const [id, song] of branch.songs) {
         if (ids.has(id)) continue;
+        this.forget(song);
         song.item.remove();
         branch.songs.delete(id);
       }
@@ -162,23 +174,48 @@ export class Playlist {
     if (!this.branches.size) this.search.value = '';
     if (update.error !== undefined) this.setError(update.error);
     this.filter();
+    this.refreshSelection();
   }
 
   clear(): void {
     this.branches.clear();
     this.list.replaceChildren();
-    this.setSelected(null);
+    this.setPlaying(null);
+    this.selected.clear();
+    this.anchor = undefined;
     this.dialog.close();
     this.apply({});
   }
 
-  setSelected(selection: Selection | null): void {
+  setPlaying(selection: Selection | null): void {
     const branch = selection && this.branches.get(selection.library);
     const next = selection && branch ? (selection.song < 0 ? branch.play : branch.songs.get(selection.song)?.play) : undefined;
-    if (next === this.selected) return;
-    this.selected?.removeAttribute('aria-current');
-    this.selected = next;
+    if (next === this.playing) return;
+    this.playing?.removeAttribute('aria-current');
+    this.playing = next;
     next?.setAttribute('aria-current', 'true');
+  }
+
+  get hasSelection(): boolean { return this.selected.size !== 0; }
+
+  exportTargets(current: Selection | null) {
+    const targets: { selection: Selection; name: string }[] = [];
+    for (const [id, branch] of this.branches) {
+      const dot = branch.name.lastIndexOf('.');
+      const stem = dot > 0 ? branch.name.slice(0, dot) : branch.name;
+      const add = (selection: Selection, songName: string) => {
+        targets.push({ selection, name: `${stem}_${songName}`.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') });
+      };
+      if (this.hasSelection) {
+        for (const row of branch.songs.values()) {
+          if (this.selected.has(row)) add(row.selection, row.name);
+        }
+      } else if (current?.library === id) {
+        add(current, branch.songs.get(current.song)?.name ?? 'Default');
+        break;
+      }
+    }
+    return targets;
   }
 
   setBusy(busy: boolean): void {
@@ -215,6 +252,51 @@ export class Playlist {
     this.songError.hidden = !error;
   }
 
+  private forget(row: SongRow): void {
+    this.selected.delete(row);
+    if (this.anchor === row) this.anchor = undefined;
+  }
+
+  private refreshSelection(): void {
+    for (const branch of this.branches.values()) {
+      let all = branch.songs.size > 0;
+      for (const row of branch.songs.values()) {
+        const selected = this.selected.has(row);
+        row.play.setAttribute('aria-pressed', String(selected));
+        all &&= selected;
+      }
+      branch.play.setAttribute('aria-pressed', String(all));
+    }
+    this.selectionChanged();
+  }
+
+  private selectSong(row: SongRow, event: MouseEvent): void {
+    const toggle = event.ctrlKey || event.metaKey;
+    if (event.shiftKey) {
+      const visible: SongRow[] = [];
+      for (const branch of this.branches.values()) {
+        if (branch.item.hidden || branch.list.hidden) continue;
+        for (const song of branch.songs.values()) if (!song.item.hidden) visible.push(song);
+      }
+      const end = visible.indexOf(row);
+      const start = this.anchor ? visible.indexOf(this.anchor) : -1;
+      if (!toggle) this.selected.clear();
+      if (start === -1) {
+        this.anchor = row;
+        this.selected.add(row);
+      } else {
+        for (let i = Math.min(start, end); i <= Math.max(start, end); i++) this.selected.add(visible[i]);
+      }
+    } else {
+      this.anchor = row;
+      if (!toggle) this.selected.clear();
+      if (this.selected.has(row)) this.selected.delete(row);
+      else this.selected.add(row);
+    }
+    this.refreshSelection();
+    if (!toggle && !event.shiftKey) this.edit({ type: 'selectSong', ...row.selection });
+  }
+
   private addBranch({ id, name }: LibraryInfo): Branch {
     const item = document.createElement('li');
     item.className = 'library';
@@ -229,7 +311,33 @@ export class Playlist {
     });
     toggle.classList.add('branch-toggle');
     toggle.setAttribute('aria-controls', list.id);
-    const play = playButton(name, libraryIcon(name), () => this.edit({ type: 'selectSong', library: id, song: -1 }));
+    const play = playButton(name, libraryIcon(name), event => {
+      if (event.shiftKey) {
+        if (!branch.list.hidden) {
+          for (const row of branch.songs.values()) {
+            if (row.item.hidden) continue;
+            this.selectSong(row, event);
+            break;
+          }
+        }
+      } else if (event.ctrlKey || event.metaKey) {
+        const all = play.getAttribute('aria-pressed') === 'true';
+        this.anchor = undefined;
+        for (const row of branch.songs.values()) {
+          if (all) this.selected.delete(row);
+          else this.selected.add(row);
+          if (!branch.list.hidden && !row.item.hidden) this.anchor ??= row;
+        }
+        this.refreshSelection();
+      } else {
+        this.selected.clear();
+        const first = branch.songs.values().next().value;
+        this.anchor = first;
+        if (first) this.selected.add(first);
+        this.refreshSelection();
+        this.edit({ type: 'selectSong', library: id, song: -1 });
+      }
+    });
     const add = iconButton(`Add songs to ${name}`, 'M12 5v14M5 12h14', () => {
       this.targetLibrary = id;
       element('song-heading').textContent = `Add songs to ${name}`;
@@ -241,7 +349,7 @@ export class Playlist {
     row.append(toggle, play, add, remove);
     item.append(row, list);
     this.list.append(item);
-    const branch: Branch = { match: name.toLowerCase(), item, play, list, toggle, expanded: true, songs: new Map() };
+    const branch: Branch = { name, match: name.toLowerCase(), item, play, list, toggle, expanded: true, songs: new Map() };
     this.branches.set(id, branch);
     return branch;
   }
@@ -251,13 +359,16 @@ export class Playlist {
     item.className = 'song-row';
     const note = icon('M8 5L21 2v13.5a3.5 3 0 1 1-2-2.7V7L10 9v9.5a3.5 3 0 1 1-2-2.7z');
     note.classList.add('song-icon');
-    const play = playButton(name, note, () => this.edit({ type: 'selectSong', library, song: id }));
-    const remove = iconButton(`Remove song ${name}`, 'm6 6 12 12M18 6 6 18',
-      () => this.edit({ type: 'removeSong', library, song: id }));
+    const play = playButton(name, note, event => this.selectSong(row, event));
+    const row: SongRow = { name, match: name.toLowerCase(), item, play, selection: { library, song: id } };
+    const remove = iconButton(`Remove song ${name}`, 'm6 6 12 12M18 6 6 18', () => {
+      const songs = this.selected.has(row) ? [...this.selected].map(item => item.selection) : [row.selection];
+      this.edit({ type: 'removeSongs', songs });
+    });
     play.disabled = remove.disabled = this.busy;
     item.append(play, remove);
     branch.list.append(item);
-    branch.songs.set(id, { match: name.toLowerCase(), item, play });
+    branch.songs.set(id, row);
   }
 
   private updateDrawer(): void {

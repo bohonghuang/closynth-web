@@ -113,13 +113,13 @@ export type PlaylistCommand =
   | { type: 'appendSongFiles'; library: number; files: File[] }
   | { type: 'appendSongExpression'; library: number; source: string }
   | { type: 'removeLibrary'; library: number }
-  | ({ type: 'removeSong' | 'selectSong' } & Selection);
+  | { type: 'removeSongs'; songs: Selection[] }
+  | ({ type: 'selectSong' } & Selection);
 
 export type Command = PlaylistCommand
   | { type: 'play' | 'pause' | 'synth' }
-  | { type: 'recordStart'; sampleRate: number; video: boolean }
-  | { type: 'recordFrame' }
-  | { type: 'recordStop'; keepFrame: boolean }
+  | ({ type: 'recordStart'; video: boolean } & Selection)
+  | { type: 'recordFrame' | 'recordStop' }
   | { type: 'configure'; settings: Settings }
   | { type: 'waveformWidth'; width: number }
   | { type: 'setChannel'; action: ChannelAction; index: number }
@@ -146,7 +146,7 @@ export type WorkerMessage = { sessionId: number } & (
   | { type: 'error'; requestId: number | null; reason: string; epoch?: number }
   | { type: 'eventErrors'; count: number; list?: { view: number; reset: boolean; messages: string[] } }
   | { type: 'snapshot'; epoch: number; frame: number; snapshot: Snapshot }
-  | { type: 'recordFrame'; requestId: number; start: number; pcm: Float32Array<ArrayBuffer>; snapshot?: Snapshot }
+  | { type: 'recordFrame'; requestId: number; start: number; pcm: Float32Array<ArrayBuffer>; done: boolean; snapshot?: Snapshot }
   | { type: 'health'; epoch: number; sourceFrame: number; underrunFrames: number; peak: number; actualFps: number }
 );
 
