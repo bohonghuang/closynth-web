@@ -3,13 +3,14 @@ import { AdtsOutputFormat, AudioSample, AudioSampleSource, BufferTarget, canEnco
   MkvOutputFormat, Mp4OutputFormat, OggOutputFormat, Output, WavOutputFormat, WebMOutputFormat,
   type AudioCodec, type OutputFormat, type VideoCodec } from 'mediabunny';
 import type { WorkerMessage } from './protocol.ts';
-import { recordingFps, recordingSeconds } from './recording-source.ts';
+import { recordingFps } from './recording-source.ts';
 import { viewportCapture } from './viewport-capture.ts';
 
 export type RecordingFrame = Extract<WorkerMessage, { type: 'recordFrame' }>;
 const formats = { mkv: MkvOutputFormat, mp4: Mp4OutputFormat, webm: WebMOutputFormat, wav: WavOutputFormat };
 interface RecordingOptions {
   container: keyof typeof formats | 'auto';
+  duration: number;
   sampleRate: number;
   audio: { codec: AudioCodec; bitrate: number };
   video?: VideoOptions;
@@ -30,10 +31,14 @@ export function recordingOptions(form: HTMLFormElement): RecordingOptions {
   if (!Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 96000) {
     throw new Error('Sample rate must be a whole number from 8000 to 96000 Hz.');
   }
+  const duration = Number(fields.get('duration'));
+  if (!Number.isInteger(duration) || duration < 1 || !Number.isSafeInteger(duration * sampleRate)) {
+    throw new Error('Enter a valid duration in whole seconds (at least 1).');
+  }
   const dpi = Number(fields.get('dpi'));
   if (video && (!Number.isFinite(dpi) || dpi < 24 || dpi > 600)) throw new Error('DPI must be between 24 and 600.');
   return {
-    container: fields.get('container') as RecordingOptions['container'], sampleRate,
+    container: fields.get('container') as RecordingOptions['container'], duration, sampleRate,
     audio: { codec: fields.get('audioCodec') as AudioCodec, bitrate: Number(fields.get('audioBitrate')) * 1000 },
     video: video ? { codec: fields.get('videoCodec') as VideoOptions['codec'], bitrate: Number(fields.get('videoBitrate')) * 1000,
       width: 2 * Math.round(height * 8 / 9), height, dpi } : undefined,
@@ -69,7 +74,7 @@ export function automaticFormat(video: VideoCodec | undefined, audio: AudioCodec
 
 export async function recordViewport(app: HTMLElement, options: RecordingOptions, signal: AbortSignal,
                                      next: () => Promise<RecordingFrame>, progress: (percent: number) => void) {
-  const { container, sampleRate, audio: audioOptions, video: videoOptions } = options;
+  const { container, duration, sampleRate, audio: audioOptions, video: videoOptions } = options;
   const explicit = container === 'auto' ? undefined : new formats[container]();
   const encoding = videoOptions && await videoEncoder(explicit ?? new MkvOutputFormat(), videoOptions, signal);
   signal.throwIfAborted();
@@ -86,7 +91,7 @@ export async function recordViewport(app: HTMLElement, options: RecordingOptions
     const video = capture && encoding && new CanvasSource(capture.canvas, encoding);
     if (video) output.addVideoTrack(video, { frameRate: recordingFps });
     await output.start();
-    const frames = video ? recordingSeconds * recordingFps : recordingSeconds;
+    const frames = video ? duration * recordingFps : duration;
     for (let frame = 0; frame < frames; frame++) {
       signal.throwIfAborted();
       const { start, pcm, snapshot } = await next();

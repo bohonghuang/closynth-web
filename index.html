@@ -33,7 +33,7 @@
             </button>
             <button id="event-error-badge" type="button" popovertarget="event-errors" hidden></button>
           </div>
-          <button id="record" type="button" disabled aria-label="Export one minute" title="Export one minute">
+          <button id="record" type="button" disabled aria-label="Export" title="Export">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg>
           </button>
           <output id="phase" class="sr-only" aria-live="polite">STOP</output>
@@ -204,7 +204,7 @@
         </div>
       </form>
     </dialog>
-    <dialog id="record-dialog" aria-label="Export one minute">
+    <dialog id="record-dialog" aria-label="Export">
       <form id="record-form" novalidate>
         <fieldset id="record-options" aria-label="Export options">
           <div class="record-types">
@@ -212,6 +212,7 @@
             <label><input type="checkbox" checked disabled> Audio</label>
           </div>
           <p id="record-video-help" hidden>Video needs Chromium with HTML-in-Canvas enabled.</p>
+          <label>Duration (seconds) <input name="duration" type="number" min="1" step="1" value="60" required></label>
           <label>Container <select name="container"><option value="auto" selected>Auto</option><option value="mkv">Matroska (MKV)</option><option value="mp4">MP4</option><option value="webm">WebM</option><option value="wav">WAV</option></select></label>
           <fieldset id="record-video-options">
             <legend>Video</legend>

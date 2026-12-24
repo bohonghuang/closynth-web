@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { RecordingSource, recordingFps, recordingSeconds } from '../../src/recording-source.ts';
+import { RecordingSource, recordingFps } from '../../src/recording-source.ts';
 
 test('video frames select the matching engine block without splitting or drifting the PCM timeline', () => {
   const rate = 32000;
@@ -15,7 +15,8 @@ test('video frames select the matching engine block without splitting or driftin
     return false;
   }, () => ({ start: rendered - blockFrames }));
   let cursor = 0;
-  for (let frame = 0; frame < recordingSeconds * recordingFps; frame++) {
+  const duration = 60;
+  for (let frame = 0; frame < duration * recordingFps; frame++) {
     const { start, pcm, snapshot } = source.next();
     if (snapshot) displayed = snapshot.start;
     assert.equal(start, cursor);
@@ -26,7 +27,7 @@ test('video frames select the matching engine block without splitting or driftin
       cursor++;
     }
   }
-  assert.equal(cursor, recordingSeconds * rate);
+  assert.equal(cursor, duration * rate);
 });
 
 test('retains the last partial block and leaves the rest of the video silent', () => {

@@ -1,7 +1,6 @@
 import type { Snapshot } from './protocol.ts';
 
 export const recordingFps = 60;
-export const recordingSeconds = 60;
 
 export class RecordingSource {
   private readonly block: Float32Array<ArrayBuffer>;
