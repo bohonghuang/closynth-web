@@ -7,8 +7,6 @@
 
 (defparameter *scope-trigger-edge* :rising)
 
-(deftype samples () '(simple-array single-float (*)))
-
 (defun sample-buffer (size)
   (make-array size :element-type 'single-float :initial-element 0.0))
 
@@ -120,31 +118,6 @@
                    (vector-push-extend trace *scope-spares*)))
                *scope-traces*))))
 
-(defun scope-trigger-start (trace count)
-  (declare (optimize (speed 3)) (type fixnum count))
-  (let* ((data (scope-trace-data trace))
-         (mask (1- (length data)))
-         (latest (- (scope-trace-head trace) count))
-         (earliest (- (scope-trace-head trace) (scope-trace-count trace)))
-         (head (scope-trace-head trace))
-         (lo (aref data (logand latest mask)))
-         (hi lo)
-         (rising (ecase *scope-trigger-edge* (:rising t) (:falling nil))))
-    (declare (type fixnum mask latest earliest head) (type single-float lo hi))
-    ;; Measure the newest display window, including any DC offset.
-    (loop for i of-type fixnum from (1+ latest) below head
-          for sample of-type single-float = (aref data (logand i mask)) do
-            (setf lo (min lo sample) hi (max hi sample)))
-    (when (= lo hi) (return-from scope-trigger-start latest))
-    (let ((level (+ (* 0.5 lo) (* 0.5 hi))))
-      ;; Prefer the newest edge with enough post-trigger history for the whole view.
-      (loop for i of-type fixnum downfrom latest above earliest
-            for after of-type single-float = (aref data (logand i mask))
-            for before of-type single-float = (aref data (logand (1- i) mask))
-            when (if rising (and (< before level) (>= after level))
-                            (and (> before level) (<= after level))) return i
-            finally (return latest)))))
-
 (defvar *preview-depth* nil)
 (defvar *preview-fetch-buffers* (make-array 0 :adjustable t :fill-pointer 0))
 (defvar *preview-constructors* (make-hash-table :test 'eq))
@@ -220,8 +193,14 @@
 (defun pack-scope (owner channel voice)
   (let ((trace (gethash owner *scope-traces*)))
     (when (and trace (= (scope-trace-block trace) *scope-block*))
-      (let ((count (min (scope-trace-count trace) (max 1 (round *sample-rate* 80)))))
-        (pack-trace channel voice (scope-trace-data trace) (scope-trigger-start trace count) count)))))
+      (let* ((data (scope-trace-data trace))
+             (available (scope-trace-count trace))
+             (count (min available (max 1 (round *sample-rate* 80)))))
+        (when (plusp count)
+          (pack-trace channel voice data
+                      (scope-trigger-start data (scope-trace-head trace) available count
+                                           (ecase *scope-trigger-edge* (:rising t) (:falling nil)))
+                      count))))))
 
 (defun pack-waveforms (player mode width)
   (let* ((channels (player-channels player))

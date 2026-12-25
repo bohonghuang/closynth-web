@@ -5,10 +5,13 @@ import { loadSync } from '../../dist/engine/clysm/web/lib.mjs';
 
 const romPath = process.env.ROM || new URL('../../../vgmplay/ROM/pokeemerald.gba', import.meta.url);
 const module = await WebAssembly.compile(await readFile(new URL('../../dist/engine/closynth.wasm', import.meta.url)));
-const rom = await readFile(romPath);
-const bytes = rom.buffer.slice(rom.byteOffset, rom.byteOffset + rom.byteLength);
 const settings = { speedMilli: 1000, sampleRate: 32000, fps: 60, subtick: 1, resampler: 'nearest' };
 const engine = () => loadSync(module).exports;
+
+let realRom;
+function romBytes() {
+  return realRom ??= readFile(romPath).then(rom => rom.buffer.slice(rom.byteOffset, rom.byteOffset + rom.byteLength));
+}
 
 function addLibrary(player, input, options = settings) {
   const { libraries, errors } = player.addLibraries([input], options);
@@ -35,7 +38,7 @@ function compressedSampleRom() {
   return image.buffer;
 }
 
-function waveformRom(length, loop, levels = [192, 64]) {
+function waveformRom(length, loop, cycle = [...Array(16).fill(192), ...Array(16).fill(64)]) {
   const image = new Uint8Array(0x711 + length);
   image.set(new Uint8Array(compressedSampleRom()));
   const view = new DataView(image.buffer);
@@ -44,7 +47,7 @@ function waveformRom(length, loop, levels = [192, 64]) {
   view.setUint32(0x704, 16000 * 1024, true);
   view.setUint32(0x70c, length, true);
   image.set([255, 255, 255, 240], 0x108);
-  for (let i = 0; i < length; i++) image[0x710 + i] = levels[i % 32 < 16 ? 0 : 1];
+  for (let i = 0; i < length; i++) image[0x710 + i] = cycle[i % cycle.length];
   return image.buffer;
 }
 
@@ -61,9 +64,9 @@ function readTraces(player, mode, width = 552) {
   return traces;
 }
 
-function waveformPlayer(keys, length, loop, options = settings, levels) {
+function waveformPlayer(keys, length, loop, options = settings, cycle) {
   const player = engine();
-  const library = addLibrary(player, { name: 'scope.gba', bytes: waveformRom(length, loop, levels) }, options);
+  const library = addLibrary(player, { name: 'scope.gba', bytes: waveformRom(length, loop, cycle) }, options);
   const { frameSize } = player.selectSong(library.id, -1, options);
   const pcm = new Float32Array(frameSize * 2);
   player.jumpTrack(0, 0, true);
@@ -108,7 +111,8 @@ test('triggered channel and voice scopes isolate notes without changing stereo p
 test('channel and voice scopes align waveforms that never cross zero', () => {
   for (const mode of [1, 2]) {
     for (const [levels, sign] of [[[48, 64], 1], [[192, 208], -1]]) {
-      const { player, pcm } = waveformPlayer([60], 64, true, { ...settings, fps: 240 }, levels);
+      const cycle = levels.flatMap(level => Array(16).fill(level));
+      const { player, pcm } = waveformPlayer([60], 64, true, { ...settings, fps: 240 }, cycle);
       for (let i = 0; i < 24; i++) player.renderInto(pcm, true, true, mode);
       for (let i = 0; i < 8; i++) {
         player.renderInto(pcm, true, true, mode);
@@ -117,6 +121,22 @@ test('channel and voice scopes align waveforms that never cross zero', () => {
         const low = Math.min(...samples), high = Math.max(...samples);
         assert.ok(samples[0] > (low + high) / 2, 'starts on the high side of the rising edge');
       }
+    }
+  }
+});
+
+test('channel and voice scopes lock onto the same lobe of a multi-edge cycle', () => {
+  // Identical rising steps, but with unequal pulse widths and spacing.
+  const cycle = [[192, 11], [64, 12], [192, 6], [64, 3]]
+    .flatMap(([level, count]) => Array(count).fill(level));
+  for (const mode of [1, 2]) {
+    const { player, pcm } = waveformPlayer([60], 64, true, { ...settings, fps: 240 }, cycle);
+    for (let i = 0; i < 24; i++) player.renderInto(pcm, true, true, mode);
+    const [{ samples: reference }] = readTraces(player, mode);
+    assert.ok(reference[0] > 0 && reference.some(sample => sample < 0));
+    for (let i = 0; i < 32; i++) {
+      player.renderInto(pcm, true, true, mode);
+      near(readTraces(player, mode)[0].samples, reference);
     }
   }
 });
@@ -213,9 +233,9 @@ test('playback advances past failed note-ons and retains messages until dismisse
   assert.equal(count(), 0);
 });
 
-test('real ROM, transport state, channel overrides and output rate changes', () => {
+test('real ROM, transport state, channel overrides and output rate changes', async () => {
   const player = engine();
-  const library = addLibrary(player, { name: 'pokeemerald.gba', bytes });
+  const library = addLibrary(player, { name: 'pokeemerald.gba', bytes: await romBytes() });
   assert.equal(library.songs[0].name, '0');
   const song = library.songs.find(entry => entry.name === '390');
   assert.ok(song);
@@ -305,9 +325,9 @@ test('real ROM, transport state, channel overrides and output rate changes', () 
   assert.deepEqual(player.snapshot(4).tracks.map(track => track.position), frozen);
 });
 
-test('manual piano notes use channel instruments, velocity and note-off', () => {
+test('manual piano notes use channel instruments, velocity and note-off', async () => {
   const player = engine();
-  const library = addLibrary(player, { name: 'pokeemerald.gba', bytes });
+  const library = addLibrary(player, { name: 'pokeemerald.gba', bytes: await romBytes() });
   const song = library.songs.find(entry => entry.name === '390');
   const { frameSize } = player.selectSong(library.id, song.id, settings);
   const pcm = new Float32Array(frameSize * 2);
@@ -342,5 +362,5 @@ test('empty and unknown files do not open', () => {
   const result = player.addLibraries([{ name: 'empty.gba', bytes: new ArrayBuffer(0) }], settings);
   assert.deepEqual(result.libraries, []);
   assert.match(result.errors[0], /^empty\.gba:/);
-  assert.throws(() => player.addLibraries([{ name: 'valid.unknown', bytes }], settings), /No recognized backend input/);
+  assert.throws(() => player.addLibraries([{ name: 'valid.unknown', bytes: compressedSampleRom() }], settings), /No recognized backend input/);
 });

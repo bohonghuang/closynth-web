@@ -77,6 +77,11 @@ jobs:
           npm run build
           touch dist/.nojekyll
 
+      - name: Test oscilloscope triggers
+        run: |
+          clysm script tools/test/scope-trigger.lisp
+          node --test --test-name-pattern='scope|source and intrinsic' tools/test/engine.test.mjs
+
       - name: Smoke-test playback and editable playlist libraries
         run: |
           projects="$QUICKLISP_HOME/local-projects"
