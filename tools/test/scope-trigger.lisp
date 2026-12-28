@@ -42,4 +42,58 @@
                (lambda (start head rising)
                  (assert (= start (if rising 12 (- head 20))))))
 
+(defun mixed-scope-sample (kind x)
+  (flet ((triangle (x) (- 1d0 (* 4d0 (abs (- (mod x 1d0) .5d0)))))
+         (square (x) (if (and (<= .25d0 (mod x 1d0)) (< (mod x 1d0) .75d0)) 1d0 -1d0))
+         (sine (x) (- (cos (* 2 pi x)))))
+    (float (ecase kind
+             (:interleaved (let ((y (* 3 x)))
+                             (case (floor y)
+                               (0 (* .9d0 (triangle y)))
+                               (1 (* .8d0 (square y)))
+                               (2 (sine (- y 2))))))
+             (:sum (+ (* .45d0 (triangle (+ x .10d0)))
+                      (* .23d0 (square (+ (* 2 x) .37d0)))
+                      (* .32d0 (sine (+ (* 3 x) .62d0))))))
+           1.0)))
+
+(defun check-mixed-scope (kind period)
+  (let* ((head 23) (count 400) (available 2048) (mask (1- available))
+         (ring (make-array available :element-type 'single-float))
+         (integral (integerp period))
+         (steps (if integral period (ceiling (* 4 period))))
+         (phases (make-array 2))
+         (references (make-array (list 2 count) :element-type 'single-float))
+         (worst 0d0))
+    ;; Change only the phase of the input, not the relative phase of its components.
+    (dotimes (step steps)
+      (let ((shift (if integral step (* step .25d0))))
+        (loop for i from (- head available) below head do
+          (setf (aref ring (logand i mask))
+                (mixed-scope-sample kind (/ (mod (+ i shift) period) (float period 1d0)))))
+        (loop for rising in '(t nil) for k from 0 do
+          (let* ((start (scope-trigger-start ring head available count rising))
+                 (phase (mod (+ start shift) period)))
+            (assert (<= (- head available) start (- head count)))
+            (if (zerop step)
+                (setf (aref phases k) phase)
+                (let* ((distance (abs (- phase (aref phases k))))
+                       (error (min distance (- period distance))))
+                  (setf worst (max worst error))
+                  (assert (if integral (zerop error) (<= error 1.1d0)) ()
+                          "~A period ~A shift ~A rising ~A: phase ~A vs ~A"
+                          kind period shift rising phase (aref phases k))))
+            ;; Integer shifts of an integer cycle must reproduce all the PCM.
+            (when integral
+              (dotimes (i count)
+                (let ((sample (aref ring (logand (+ start i) mask))))
+                  (if (zerop step) (setf (aref references k i) sample)
+                      (assert (= sample (aref references k i)))))))))))
+    (format t "~A period ~A: ~A phases per edge, max phase error ~,2F samples.~%"
+            kind period steps worst)))
+
+(dolist (kind '(:interleaved :sum))
+  (dolist (period '(24 48 96 192 384 600 1008 83.4d0 97.3d0 193.3d0))
+    (check-mixed-scope kind period)))
+
 (format t "Scope trigger tests passed.~%")

@@ -2,6 +2,8 @@
 
 (deftype samples () '(simple-array single-float (*)))
 
+(defconstant +scope-repeat-error+ 0.075)
+
 (declaim (inline scope-sample scope-edge-p))
 
 (defun scope-sample (data mask index)
@@ -16,7 +18,7 @@
 (defun scope-lag-error (data mask head size lag center)
   (declare (optimize (speed 3)) (type samples data)
            (type fixnum mask head size lag) (type single-float center))
-  (let ((stride (ceiling size 64)) (error-sum 0.0) (energy 0.0))
+  (let ((stride (ceiling size 128)) (error-sum 0.0) (energy 0.0))
     (declare (type fixnum stride) (type single-float error-sum energy))
     ;; Bound the number of probes per lag; stagger them so a short period
     ;; cannot hide between regularly spaced samples.
@@ -31,57 +33,90 @@
     ;; 1 minus normalized autocorrelation (with a common DC reference).
     (if (plusp energy) (/ error-sum energy) 1.0)))
 
-(defun scope-period (data mask head earliest edge level center rising)
+(defun scope-level (data mask start end &optional polarity)
+  (declare (optimize (speed 3)) (type samples data) (type fixnum mask start end))
+  (let* ((lo (scope-sample data mask start)) (hi lo))
+    (declare (type single-float lo hi))
+    (loop for i of-type fixnum from (1+ start) below end
+          for sample of-type single-float = (scope-sample data mask i) do
+            (setf lo (min lo sample) hi (max hi sample)))
+    (values (case polarity
+              (:rising (+ (* 0.25 lo) (* 0.75 hi)))
+              (:falling (+ (* 0.75 lo) (* 0.25 hi)))
+              (otherwise (+ (* 0.5 lo) (* 0.5 hi))))
+            (/= lo hi))))
+
+(defun scope-latest-edge (data mask latest earliest level rising)
   (declare (optimize (speed 3)) (type samples data)
-           (type fixnum mask head earliest edge) (type single-float level center))
-  (let* ((size (floor (- head earliest) 2))
-         (lower (max earliest (- edge size 1)))
-         (after (scope-sample data mask (1- edge)))
-         (best-error 0.10)
-         (period 0))
-    (declare (type fixnum size lower period) (type single-float after best-error))
-    ;; Only compare lags that could align two like edges, shortest first.
-    ;; Require room for two repeats, and reject weak matches instead of
-    ;; aligning unrelated edges in a transient or noisy trace.
+           (type fixnum mask latest earliest) (type single-float level))
+  (loop with after of-type single-float = (scope-sample data mask latest)
+        for i of-type fixnum downfrom latest above earliest
+        for before of-type single-float = (scope-sample data mask (1- i))
+        when (scope-edge-p before after level rising) return i
+        do (setf after before)))
+
+(defun scope-period-edge (data mask head size level rising)
+  (declare (optimize (speed 3)) (type samples data)
+           (type fixnum mask head size) (type single-float level))
+  (let ((edge nil) (strength 0.0) (after (scope-sample data mask (1- head))))
+    (declare (type single-float strength after))
+    ;; A shallow crossing can disappear between two sample grids. Use a
+    ;; more distinct edge from the recent history to propose repeat lags.
+    (loop for i of-type fixnum downfrom (1- head) above (- head size)
+          for before of-type single-float = (scope-sample data mask (1- i)) do
+            (when (scope-edge-p before after level rising)
+              (let ((delta (abs (- after before))))
+                (when (> delta strength) (setf edge i strength delta))))
+            (setf after before))
+    edge))
+
+(defun scope-period (data mask head size earliest edge level rising)
+  (declare (optimize (speed 3)) (type samples data)
+           (type fixnum mask head size earliest edge) (type single-float level))
+  (let ((lower (max earliest (- edge size 1)))
+        (after (scope-sample data mask (1- edge))))
+    (declare (type fixnum lower) (type single-float after))
+    ;; Take the shortest credible repeat, not a multiple that happens to
+    ;; round closer to an integer lag in this frame.
     (loop for i of-type fixnum downfrom (1- edge) above lower
           for before of-type single-float = (scope-sample data mask (1- i)) do
             (when (scope-edge-p before after level rising)
-              (let* ((lag (- edge i))
-                     (error (scope-lag-error data mask head size lag center)))
-                (declare (type fixnum lag) (type single-float error))
-                (when (< error best-error)
-                  (setf period lag best-error error)
-                  ;; Do not prefer a longer multiple for marginally better agreement.
-                  (when (< error 0.015) (return)))))
-            (setf after before))
-    period))
+              (let ((lag (- edge i)))
+                (declare (type fixnum lag))
+                (cond ((< (scope-lag-error data mask head size lag level) +scope-repeat-error+)
+                       (return lag))
+                      ;; Like edges can quantize to the other neighboring lag.
+                      ((and (> lag 1)
+                            (< (scope-lag-error data mask head size (1- lag) level) +scope-repeat-error+))
+                       (return (1- lag)))
+                      ((and (< lag size)
+                            (< (scope-lag-error data mask head size (1+ lag) level) +scope-repeat-error+))
+                       (return (1+ lag))))))
+            (setf after before))))
 
-(defun scope-phase-start (data mask earliest edge period count level rising)
+(defun scope-phase-start (data mask earliest latest period count level rising)
   (declare (optimize (speed 3)) (type samples data)
-           (type fixnum mask earliest edge period count) (type single-float level))
-  (let* ((radius (min count (max 1 (round period 4))))
-         (lower (max (- edge period) (+ earliest radius)))
-         (contrast 0.0d0)
-         (best-contrast most-negative-double-float)
-         (start edge)
-         (after (scope-sample data mask edge)))
-    (declare (type fixnum radius lower start) (type double-float contrast best-contrast)
-             (type single-float after))
-    ;; Compare quarter-period shoulders: a half-period sum can cancel the
-    ;; even harmonics that distinguish lobes. Weight the visible side more.
-    (loop for i of-type fixnum from edge below (+ edge radius) do
-      (incf contrast (- (* 2d0 (scope-sample data mask i))
-                        (scope-sample data mask (- i radius)))))
-    (loop for i of-type fixnum downfrom edge above lower
-          for before of-type single-float = (scope-sample data mask (1- i)) do
-            (when (scope-edge-p before after level rising)
-              (let ((score (if rising contrast (- contrast))))
-                (when (> score best-contrast)
-                  (setf start i best-contrast score))))
-            (incf contrast (- (* 3d0 before)
-                              (* 2d0 (scope-sample data mask (+ i radius -1)))
-                              (scope-sample data mask (- i radius 1))))
-            (setf after before))
+           (type fixnum mask earliest latest period count) (type single-float level))
+  (let ((lower (max (- latest period 1) earliest))
+        (direction (if rising 1.0d0 -1.0d0))
+        (area 0.0d0)
+        (best-area -1.0d0)
+        (start nil))
+    (declare (type fixnum lower) (type double-float direction area best-area))
+    (flet ((height (i)
+             (declare (type fixnum i))
+             (* direction (- (float (scope-sample data mask i) 1.0d0) level))))
+      ;; Score each lobe by its area on the triggered side of the threshold,
+      ;; so the shape of a neighboring lobe cannot change its score.
+      (loop for i of-type fixnum from latest below (+ latest count)
+            for h of-type double-float = (height i) while (>= h 0.0d0) do (incf area h))
+      (loop for i of-type fixnum downfrom latest above lower
+            for after of-type double-float = (height latest) then before
+            for before of-type double-float = (height (1- i)) do
+              (cond ((>= before 0.0d0) (incf area before))
+                    (t (when (and (>= after 0.0d0) (> area best-area))
+                         (setf start i best-area area))
+                       (setf area 0.0d0)))))
     start))
 
 (defun scope-trigger-start (data head available count rising)
@@ -89,24 +124,19 @@
   (let* ((mask (1- (length data)))
          (latest (- head count))
          (earliest (- head available))
-         (lo (scope-sample data mask latest))
-         (hi lo)
-         (sum lo))
-    (declare (type fixnum mask latest earliest) (type single-float lo hi sum))
-    (loop for i of-type fixnum from (1+ latest) below head
-          for sample of-type single-float = (scope-sample data mask i) do
-            (setf lo (min lo sample) hi (max hi sample))
-            (incf sum sample))
-    (when (= lo hi) (return-from scope-trigger-start latest))
-    (let ((level (+ (* 0.5 lo) (* 0.5 hi)))
-          (after (scope-sample data mask latest)))
-      (declare (type single-float level after))
-      (loop for i of-type fixnum downfrom latest above earliest
-            for before of-type single-float = (scope-sample data mask (1- i)) do
-              (when (scope-edge-p before after level rising)
-                (let ((period (scope-period data mask head earliest i level (/ sum count) rising)))
-                  (return (if (plusp period)
-                              (scope-phase-start data mask earliest i period count level rising)
-                              i))))
-              (setf after before)
-            finally (return latest)))))
+         (size (floor available 2)))
+    (declare (type fixnum mask latest earliest size))
+    (when (= latest earliest) (return-from scope-trigger-start latest))
+    (multiple-value-bind (level varying) (scope-level data mask (- head size) head)
+      (let* ((edge (and varying (scope-period-edge data mask head size level rising)))
+             (period (and edge (scope-period data mask head size earliest edge level rising))))
+        (or (when period
+              ;; Include the endpoint when the fractional repeat rounds down.
+              ;; Favor the triggered side to avoid merging lobes at shallow crossings.
+              (scope-phase-start data mask earliest latest period count
+                                 (scope-level data mask (- head period 1) head
+                                              (if rising :rising :falling))
+                                 rising))
+            (multiple-value-bind (visible-level visible-varying) (scope-level data mask latest head)
+              (when visible-varying (scope-latest-edge data mask latest earliest visible-level rising)))
+            latest)))))
