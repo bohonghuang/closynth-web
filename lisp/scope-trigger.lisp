@@ -16,12 +16,14 @@
   (if rising (and (< before level) (>= after level))
       (and (> before level) (<= after level))))
 
-(defun scope-lag-error (data mask head size stride lag center error-limit)
+(defun scope-lag-match (data mask head size stride lag center error-limit)
   (declare (optimize (speed 3)) (type samples data)
            (type fixnum mask head size stride lag) (type single-float center)
            (type double-float error-limit))
-  (let ((error-sum 0.0) (energy 0.0))
-    (declare (type single-float error-sum energy))
+  (let ((error-sum 0.0) (energy 0.0)
+        (local-probes (if (<= (* 8 stride) lag (floor size 2)) (floor lag stride) 0))
+        (local-match nil))
+    (declare (type single-float error-sum energy) (type fixnum local-probes))
     ;; Bound the number of probes per lag; stagger them so a short period
     ;; cannot hide between regularly spaced samples.
     (loop for base of-type fixnum downfrom (- head stride) to (- head size) by stride
@@ -32,11 +34,13 @@
           for b of-type single-float = (- (scope-sample data mask (- i lag)) center)
           for delta of-type single-float = (- a b) do
             (incf error-sum (* delta delta))
-            (when (and (zerop (logand probe 15)) (> error-sum error-limit))
-              (return-from scope-lag-error 1.0))
-            (incf energy (+ (* a a) (* b b))))
-    ;; 1 minus normalized autocorrelation (with a common DC reference).
-    (if (plusp energy) (/ error-sum energy) 1.0)))
+            (incf energy (+ (* a a) (* b b)))
+            ;; The newest cycle can match even when older PCM has a different pitch.
+            (when (= probe local-probes)
+              (setf local-match (and (plusp energy) (< error-sum (* 0.04 energy)))))
+            (when (and (>= probe local-probes) (zerop (logand probe 15)) (> error-sum error-limit))
+              (return-from scope-lag-match (values nil local-match))))
+    (values (and (plusp energy) (< (/ error-sum energy) +scope-repeat-error+)) local-match)))
 
 (defun scope-range (data mask start end)
   (declare (optimize (speed 3)) (type samples data) (type fixnum mask start end))
@@ -101,12 +105,18 @@
         (after (scope-sample data mask (1- edge)))
         (checked-through 0)
         (candidates 0)
-        (error-limit most-positive-double-float))
+        (error-limit most-positive-double-float)
+        (local-period nil))
     (declare (type fixnum lower stride checked-through candidates) (type single-float after)
              (type double-float error-limit))
-    ;; Take the shortest credible repeat, not a multiple that happens to
-    ;; round closer to an integer lag in this frame.
-    (loop for i of-type fixnum downfrom (1- edge) above lower
+    (flet ((match (lag)
+             (declare (type fixnum lag))
+             (multiple-value-bind (full local)
+                 (scope-lag-match data mask head size stride lag level error-limit)
+               (when (and local (null local-period)) (setf local-period lag))
+               full)))
+      ;; Prefer full-history agreement; keep the first credible local repeat as fallback.
+      (loop for i of-type fixnum downfrom (1- edge) above lower
           for before of-type single-float = (scope-sample data mask (1- i)) do
             (when (scope-edge-p before after level rising)
               (let ((lag (- edge i)))
@@ -114,27 +124,27 @@
                 ;; Don't pay for scanning the bounds on easily locked traces.
                 (when (= (incf candidates) 5)
                   (setf error-limit (scope-lag-error-limit data mask head size level)))
-                (when (< (scope-lag-error data mask head size stride lag level error-limit) +scope-repeat-error+)
+                (when (match lag)
                   (return lag))
                 ;; Like edges cannot be adjacent. Only the lower neighbor
                 ;; may have been tested at the preceding edge's upper neighbor.
                 (let ((previous (1- lag)) (next (1+ lag)))
                   (declare (type fixnum previous next))
-                  (when (and (> previous checked-through)
-                             (< (scope-lag-error data mask head size stride previous level error-limit)
-                                +scope-repeat-error+))
+                  (when (and (> previous checked-through) (match previous))
                     (return previous))
                   (when (< lag size)
-                    (when (< (scope-lag-error data mask head size stride next level error-limit)
-                             +scope-repeat-error+)
+                    (when (match next)
                       (return next))
                     (setf checked-through next)))))
-            (setf after before))))
+            (setf after before)
+            finally (return local-period)))))
 
 (defun scope-phase-start (data mask earliest latest period count level rising)
   (declare (optimize (speed 3)) (type samples data)
            (type fixnum mask earliest latest period count) (type single-float level))
-  (let ((lower (max (- latest period 1) earliest))
+  (let* ((end (+ latest count))
+         (latest (max earliest (min latest (- end period))))
+         (lower (max (- latest period 1) earliest))
         (direction (if rising 1.0d0 -1.0d0))
         (area 0.0d0)
         (best-area -1.0d0)
@@ -143,16 +153,17 @@
     (flet ((height (i)
              (declare (type fixnum i))
              (* direction (- (float (scope-sample data mask i) 1.0d0) level))))
-      ;; Score each lobe by its area on the triggered side of the threshold,
-      ;; so the shape of a neighboring lobe cannot change its score.
-      (loop for i of-type fixnum from latest below (+ latest count)
+      ;; Reserve room for a complete lobe even if the display is shorter than a cycle.
+      (loop for i of-type fixnum from latest below end
             for h of-type double-float = (height i) while (>= h 0.0d0) do (incf area h))
       (loop for i of-type fixnum downfrom latest above lower
             for after of-type double-float = (height latest) then before
             for before of-type double-float = (height (1- i)) do
               (cond ((>= before 0.0d0) (incf area before))
-                    (t (when (and (>= after 0.0d0) (> area best-area))
-                         (setf start i best-area area))
+                    (t (when (>= after 0.0d0)
+                         ;; One sample of area jitter should not outrank a distinct edge.
+                         (let ((score (+ area (* 2.0d0 (- after before)))))
+                           (when (> score best-area) (setf start i best-area score))))
                        (setf area 0.0d0)))))
     start))
 
@@ -165,7 +176,8 @@
     (declare (type fixnum mask latest earliest size))
     (when (= latest earliest) (return-from scope-trigger-start latest))
     (multiple-value-bind (level varying) (scope-level data mask (- head size) head)
-      (let* ((edge (and varying (scope-period-edge data mask head size level rising)))
+      (let* ((edge (and varying (or (scope-period-edge data mask head (max 2 (floor size 4)) level rising)
+                                   (scope-period-edge data mask head size level rising))))
              (period (and edge (scope-period data mask head size earliest edge level rising))))
         (or (when period
               ;; Include the endpoint when the fractional repeat rounds down.

@@ -96,4 +96,18 @@
   (dolist (period '(24 48 96 192 384 600 1008 83.4d0 97.3d0 193.3d0))
     (check-mixed-scope kind period)))
 
+;; The visible note repeats, but the older note in the same ring does not
+;; share its period. Moving the sampling phase must not choose another lobe.
+(let ((phases (make-hash-table)))
+  (check-trigger (lambda (i)
+                   (mixed-scope-sample :sum (if (< i 0)
+                                                 (/ (mod i 211) 211d0)
+                                                 (/ (mod i 128) 128d0))))
+                 2048 100 512 128
+                 (lambda (start head rising)
+                   (declare (ignore head))
+                   (let ((phase (mod start 128)))
+                     (assert (= phase (gethash rising phases phase)))
+                     (setf (gethash rising phases) phase)))))
+
 (format t "Scope trigger tests passed.~%")
