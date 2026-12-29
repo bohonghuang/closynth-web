@@ -359,11 +359,15 @@
   (with-live-settings (*session*)
     (let* ((player (session-player *session*))
            (*bpm* (player-bpm player))
-           (channel (aref (player-channels player) index)))
-      (if (channel-note-on channel key (float velocity 1.0)) t :false))))
+           (channel (aref (player-channels player) index))
+           (event (make-event-note-on :key key :velocity (float velocity 1.0))))
+      (declare (dynamic-extent event))
+      (if (event-emit event channel) t :false))))
 
 (defun note-off (index key)
-  (channel-note-off (aref (player-channels (session-player *session*)) index) key)
+  (let ((event (make-event-note-off :key key)))
+    (declare (dynamic-extent event))
+    (event-emit event (aref (player-channels (session-player *session*)) index)))
   nil)
 
 (defun set-channel (action index)
