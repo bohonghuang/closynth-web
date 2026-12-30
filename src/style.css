@@ -215,11 +215,13 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
 .slot-label[tabindex="0"] { cursor: text; }
 .slot-editor {
   position: fixed; inset: auto; margin: 0; padding: 0; border: 0;
-  background: transparent; color: inherit; font: .82rem var(--mono); overflow: visible;
+  background: transparent; color: inherit; font: inherit; overflow: visible;
 }
-.slot-editor .slot-lock { flex: none; border-start-end-radius: 0; border-end-end-radius: 0; }
+.slot-editor :is(.slot-lock, .numeric-field) { min-block-size: 34px; }
+.slot-editor .slot-lock { flex: none; inline-size: 20px; border-start-end-radius: 0; border-end-end-radius: 0; }
+.slot-editor .steppers button { min-inline-size: 20px; }
 .slot-editor .numeric-field {
-  display: block; inline-size: min(19ch, calc(100vw - 88px)); margin-inline-start: -1px;
+  display: block; inline-size: calc(5ch + .5rem); margin-inline-start: -1px;
   border-start-start-radius: 0; border-end-start-radius: 0;
 }
 .slot-editor:has(.steppers[hidden]) .numeric-field { border-start-end-radius: .5rem; border-end-end-radius: .5rem; }
@@ -229,10 +231,10 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
   position: absolute; inset: 100% 0 auto; white-space: normal; overflow-wrap: anywhere;
   color: var(--danger); background: var(--layer); border: 1px solid var(--edge); border-radius: .35rem; padding: .25rem;
 }
-@media (pointer: fine) {
-  .slot-editor :is(.slot-lock, .numeric-field) { min-block-size: 34px; }
-  .slot-editor .slot-lock { inline-size: 30px; }
-  .slot-editor .steppers button { min-inline-size: 28px; }
+@media (pointer: coarse) {
+  .slot-editor :is(.slot-lock, .numeric-field) { min-block-size: 44px; }
+  .slot-editor .slot-lock { inline-size: 44px; }
+  .slot-editor .steppers button { min-inline-size: 44px; }
 }
 #rate { inline-size: 4.6rem; }
 #fps { inline-size: 4.6rem; }

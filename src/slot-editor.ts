@@ -4,6 +4,7 @@ type Send = (action: SlotAction) => number | undefined;
 
 export class SlotEditor {
   private readonly popup = document.createElement('span');
+  private readonly labelRange = document.createRange();
   private readonly input: HTMLInputElement;
   private readonly lock: HTMLButtonElement;
   private readonly shackle: SVGPathElement;
@@ -57,20 +58,21 @@ export class SlotEditor {
     window.addEventListener('resize', () => this.dismiss());
   }
 
-  bind(anchor: HTMLElement, name: string, send: Send): void {
+  bind(label: Text, name: string, send: Send): void {
+    const anchor = label.parentElement!;
     // Closing the overlay can generate pointerenter on a newly exposed cell without any mouse movement.
     anchor.addEventListener('pointermove', event => {
-      if (this.anchor !== anchor && event.pointerType !== 'touch') this.show(anchor, name, send);
+      if (this.anchor !== anchor && event.pointerType !== 'touch') this.show(anchor, label, name, send);
     });
     anchor.addEventListener('pointerleave', event => {
       if (this.anchor === anchor && event.pointerType !== 'touch') this.dismiss();
     });
-    anchor.addEventListener('focus', () => this.show(anchor, name, send));
+    anchor.addEventListener('focus', () => this.show(anchor, label, name, send));
     anchor.addEventListener('focusout', event => {
       if (this.anchor === anchor && !anchor.contains(event.relatedTarget as Node | null)) this.dismiss();
     });
     const focusInput = () => {
-      this.show(anchor, name, send);
+      this.show(anchor, label, name, send);
       if (this.anchor === anchor) this.input.focus({ preventScroll: true });
     };
     anchor.addEventListener('click', event => { if (!this.popup.contains(event.target as Node)) focusInput(); });
@@ -83,12 +85,17 @@ export class SlotEditor {
     });
   }
 
+  realign(anchor: HTMLElement): void {
+    if (this.anchor === anchor) this.place();
+  }
+
   dismiss(root?: HTMLElement): void {
     if (!this.anchor || (root && !root.contains(this.anchor))) return;
     this.anchor = undefined;
     this.send = undefined;
     this.requestId = undefined;
     this.value = undefined;
+    this.labelRange.selectNodeContents(this.popup);
     this.popup.hidePopover();
     this.popup.remove();
   }
@@ -118,13 +125,14 @@ export class SlotEditor {
     this.place();
   }
 
-  private show(anchor: HTMLElement, name: string, send: Send): void {
+  private show(anchor: HTMLElement, label: Text, name: string, send: Send): void {
     if (this.anchor === anchor && this.popup.matches(':popover-open')) return;
     this.dismiss();
     if (anchor.tabIndex < 0) return;
     const id = send({ action: 'read' });
     if (id === undefined) return;
     this.anchor = anchor;
+    this.labelRange.selectNode(label);
     this.send = send;
     this.requestId = id;
     this.setError('');
@@ -145,11 +153,13 @@ export class SlotEditor {
   }
 
   private place(): void {
-    const cell = this.anchor!.getBoundingClientRect();
-    const { offsetWidth: width, offsetHeight: height } = this.popup;
-    const left = (cell.left + cell.right - this.input.offsetWidth) / 2 - this.lock.offsetWidth;
-    this.popup.style.left = `${Math.max(0, Math.min(left, document.documentElement.clientWidth - width))}px`;
-    this.popup.style.top = `${Math.max(0, Math.min((cell.top + cell.bottom - height) / 2, document.documentElement.clientHeight - height))}px`;
+    const label = this.labelRange.getBoundingClientRect();
+    const popup = this.popup.getBoundingClientRect();
+    const input = this.input.getBoundingClientRect();
+    const left = (label.left + label.right - input.left - input.right) / 2 + popup.left;
+    const top = (label.top + label.bottom - popup.height) / 2;
+    this.popup.style.left = `${Math.max(0, Math.min(left, document.documentElement.clientWidth - popup.width))}px`;
+    this.popup.style.top = `${Math.max(0, Math.min(top, document.documentElement.clientHeight - popup.height))}px`;
   }
 
   private step(delta: -1 | 1): void {

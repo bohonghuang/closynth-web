@@ -306,7 +306,7 @@ class ChannelRow {
       const name = names[i];
       const node = span('channel-extra slot-label');
       const text = textIn(node);
-      this.editor.bind(node, `Channel ${this.index} ${name}`, action =>
+      this.editor.bind(text, `Channel ${this.index} ${name}`, action =>
         this.actions.slot(this.index, this.objectId, name, action));
       this.node.append(node);
       this.fields.push({ name, node, text });
@@ -331,7 +331,11 @@ class ChannelRow {
       const { node, text } = this.fields[i];
       const value = state.fields[i];
       if (value == null) this.editor.dismiss(node);
-      showText(text, value == null ? '' : String(value));
+      const label = value == null ? '' : String(value);
+      if (text.data !== label) {
+        text.data = label;
+        this.editor.realign(node);
+      }
       const tabIndex = value == null || this.busy ? -1 : 0;
       if (node.tabIndex !== tabIndex) node.tabIndex = tabIndex;
     }
