@@ -221,6 +221,7 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; min-height: 2.65rem; padding: 0 .65rem; gap: .5rem; border-bottom: 1px solid var(--edge); }
 .panel-heading button { margin-block: .2rem; }
 .channel-metrics, .panel-title { display: flex; align-items: center; gap: .4rem; }
+.channel-metrics .metrics { border-inline-end: 1px solid var(--edge); padding-inline-end: .55rem; margin-inline-end: .15rem; }
 #channel-sort, #channel-filter, .panel-heading .desktop-panel-button { inline-size: 1.75rem; block-size: 1.75rem; min-block-size: 0; margin: 0; padding: 0; }
 .desktop-panel-button { display: none; }
 .empty { padding: .7rem; color: var(--dim); }

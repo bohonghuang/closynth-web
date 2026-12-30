@@ -61,7 +61,6 @@ export interface TrackState {
 
 export interface Snapshot {
   bpm: number;
-  voiceCapacity: number;
   liveVoices: number;
   channelFields: string[];
   channels: ChannelState[];
