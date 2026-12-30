@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import { AudioEpoch } from './audio-clock.ts';
+import { loadEngine } from './load-engine.ts';
 import { stagePianoNote, type PendingPianoNotes } from './piano-input.ts';
 import { activeWaveform, defaults, reason, waveformModes,
   type Engine, type LibraryInfo, type PlaylistUpdate, type Request, type State, type WorkerMessage } from './protocol.ts';
@@ -78,11 +79,7 @@ function readFiles(files: File[]) {
 async function addLibraries(request: Extract<Request, { type: 'addLibraries' }>) {
   sessionId = request.sessionId;
   if (!engine && request.bootstrap) {
-    // The copied host comes from the deployment's runtime asset URL.
-    const { loadSync } = await import(/* @vite-ignore */ request.bootstrap.hostUrl) as {
-      loadSync(module: WebAssembly.Module): { exports: Engine };
-    };
-    engine = loadSync(request.bootstrap.module).exports;
+    engine = await loadEngine(request.bootstrap.module, request.bootstrap.hostUrl);
   }
   const { libraries, errors } = engine.addLibraries(await readFiles(request.files), state.settings);
   publish(request.requestId, 'keep', false, { libraries, error: errors.join('\n'), resamplers: engine.resamplers() });
