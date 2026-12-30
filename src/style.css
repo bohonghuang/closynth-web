@@ -302,6 +302,9 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
 .event-extent { position: relative; }
 .event-window { position: absolute; inset: 0 0 auto; }
 .event { display: block; inline-size: 100%; min-block-size: 0; border: 0; border-radius: 0; background: transparent; padding: 0 .3rem; font: inherit; text-align: start; white-space: pre; overflow: hidden; text-overflow: ellipsis; block-size: var(--event-height); line-height: var(--event-height); }
+.events.has-event-columns { overflow-x: auto; }
+.has-event-columns .event-extent { min-inline-size: calc(var(--event-width) + .6rem); }
+.event-columns { display: grid; grid-template-columns: var(--event-columns); }
 .event:not(.current):hover { background: var(--control); }
 .event.current { position: relative; isolation: isolate; background: #cfd8dc; color: #151220; border-radius: .2rem; font-weight: 600; }
 .event-fill { position: absolute; inset: 0; z-index: -1; background: #50dd8a; transform-origin: left center; transform: scaleX(0); }

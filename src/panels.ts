@@ -323,6 +323,24 @@ class ChannelRow {
 
 const eventHeight = 22;
 
+function eventColumns(rows: TrackState['rows']) {
+  const widths = new Map<number, number>();
+  for (const row of rows) {
+    if (typeof row === 'string') continue;
+    const line = new Map<number, number>();
+    for (const [column, text] of row) {
+      line.set(column, (line.get(column) ?? -2) + text.trimEnd().length + 2);
+    }
+    for (const [column, width] of line) widths.set(column, Math.max(width, widths.get(column) ?? 0));
+  }
+  const keys = [...widths.keys()].sort((a, b) => a - b);
+  return {
+    indices: new Map(keys.map((key, index) => [key, index + 1])),
+    template: keys.map(key => `${widths.get(key)! + 1}ch`).join(' '),
+    width: keys.reduce((sum, key) => sum + widths.get(key)! + 1, 0),
+  };
+}
+
 class TrackRow {
   readonly node = document.createElement('article');
   private readonly count = document.createElement('p');
@@ -331,11 +349,12 @@ class TrackRow {
   private readonly extent = document.createElement('div');
   private readonly window = document.createElement('div');
   private readonly fill = span('event-fill');
-  private readonly visible: { node: HTMLButtonElement; label: Text }[] = [];
+  private readonly visible: { node: HTMLButtonElement; content: HTMLSpanElement; row?: TrackState['rows'][number] }[] = [];
   private readonly closeButton: HTMLButtonElement;
   private readonly stepButtons: HTMLButtonElement[];
   private readonly resize: ResizeObserver;
-  private catalog: string[] = [];
+  private catalog: TrackState['rows'] = [];
+  private columns = new Map<number, number>();
   private position = -1;
   private serial = -1;
   private readonly jump: Actions['jump'];
@@ -386,7 +405,13 @@ class TrackRow {
     this.serial = state.eventSerial;
     if (catalogChanged) {
       this.catalog = state.rows;
+      const { indices, template, width } = eventColumns(this.catalog);
+      this.columns = indices;
+      this.extent.style.setProperty('--event-columns', template);
+      this.extent.style.setProperty('--event-width', `${width}ch`);
+      for (const item of this.visible) item.row = undefined;
       this.node.classList.toggle('is-wide', state.arrayEvents);
+      this.events.classList.toggle('has-event-columns', indices.size > 0);
       this.layout();
       this.setBusy(this.busy);
     }
@@ -429,18 +454,43 @@ class TrackRow {
       node.title = 'Jump and emit · right-click, hold, or Shift+Enter to jump without emitting';
       secondaryAction(node, () => this.jump(this.index, Number(node.dataset.position), false));
       disabled(node, this.busy);
-      this.visible.push({ node, label: textIn(node) });
+      const content = span('event-content');
+      node.replaceChildren(content);
+      this.visible.push({ node, content });
       this.window.append(node);
     }
     this.fill.remove();
     for (let i = 0; i < count; i++) {
-      const { node, label } = this.visible[i];
+      const item = this.visible[i];
+      const { node, content } = item;
       const index = first + i;
       node.dataset.position = String(index);
       const current = index === this.position;
       node.classList.toggle('current', current);
       if (current) node.prepend(this.fill);
-      showText(label, this.catalog[index]);
+      const row = this.catalog[index];
+      if (item.row === row) continue;
+      item.row = row;
+      content.classList.toggle('event-columns', typeof row !== 'string');
+      if (typeof row === 'string') {
+        content.textContent = row;
+      } else {
+        content.replaceChildren();
+        const cells = new Map<number, HTMLSpanElement>();
+        for (const [column, text] of row) {
+          const cell = cells.get(column);
+          const label = text.trimEnd();
+          if (cell) {
+            cell.append('  ', label);
+          } else {
+            const next = span('event-cell', label);
+            next.style.gridColumn = String(this.columns.get(column));
+            next.style.gridRow = '1';
+            cells.set(column, next);
+            content.append(next);
+          }
+        }
+      }
     }
   };
 }

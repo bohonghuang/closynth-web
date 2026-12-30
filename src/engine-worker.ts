@@ -3,14 +3,14 @@ import { AudioEpoch } from './audio-clock.ts';
 import { loadEngine } from './load-engine.ts';
 import { stagePianoNote, type PendingPianoNotes } from './piano-input.ts';
 import { activeWaveform, defaults, reason, waveformModes,
-  type Engine, type LibraryInfo, type PlaylistUpdate, type Request, type State, type WorkerMessage } from './protocol.ts';
+  type Engine, type LibraryInfo, type PlaylistUpdate, type Request, type State, type TrackState, type WorkerMessage } from './protocol.ts';
 import { VisualGrid } from './visual-clock.ts';
 import { RecordingSource } from './recording-source.ts';
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 let sessionId: number;
 let engine: Engine;
-const catalogs = new Map<number, string[]>();
+const catalogs = new Map<number, TrackState['rows']>();
 let frameSize = 0;
 let waveformWidth = 0;
 const state: State = { phase: 'STOP', ended: false, draining: false, selection: null, settings: { ...defaults } };

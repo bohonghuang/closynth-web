@@ -49,6 +49,8 @@ export interface ChannelState {
   fields: (string | number | null)[];
 }
 
+export type EventRow = string | [column: number, text: string][];
+
 export interface TrackState {
   index: number;
   position: number;
@@ -56,7 +58,7 @@ export interface TrackState {
   eventSerial: number;
   remaining: number;
   arrayEvents: boolean;
-  rows: string[];
+  rows: EventRow[];
 }
 
 export interface Snapshot {

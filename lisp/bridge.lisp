@@ -84,13 +84,20 @@
   (or (realp value) (and value (symbolp value))))
 
 (defun vector-label (events)
-  (with-output-to-string (out)
-    (loop for event across events do
-      (loop for slot in (slot-names event)
-            for value = (read-slot event slot)
-            when (numberp value) do
-              (format out "~C~4A" (char (symbol-name slot) 0) (display-slot-number value)))
-      (write-char #\│ out))))
+  (let ((cells (make-array (length events))))
+    (loop for event across events for index from 0
+          for slots = (slot-names event)
+          for channel-slot = (find "CHANNEL" slots :key #'symbol-name :test #'string=)
+          for channel = (and channel-slot (read-slot event channel-slot)) do
+            (setf (aref cells index)
+                  (vector (if (typep channel '(integer 0)) channel index)
+                          (with-output-to-string (out)
+                            (loop for slot in slots
+                                  for value = (read-slot event slot)
+                                  when (numberp value) do
+                                    (format out "~C~4A" (char (symbol-name slot) 0)
+                                            (display-slot-number value)))))))
+    cells))
 
 (defun event-label (event)
   (cond ((null event) "")

@@ -4,7 +4,7 @@ import { stagePianoNote, type PendingPianoNotes } from './piano-input.ts';
 import { Panels } from './panels.ts';
 import { desktop, Playlist } from './playlist.ts';
 import { activeWaveform, defaults, reason, type BackendFormat, type Command, type PlaylistCommand,
-  type Request, type Snapshot, type State, type WorkerMessage } from './protocol.ts';
+  type Request, type Snapshot, type State, type TrackState, type WorkerMessage } from './protocol.ts';
 import { SettingsControls } from './settings.ts';
 import { VisualTimeline } from './visual-clock.ts';
 import { secondaryAction } from './secondary-action.ts';
@@ -70,7 +70,7 @@ let state: State = { phase: 'STOP', ended: false, draining: false, selection: nu
 let epochCounter = 0;
 let activeEpoch = 0;
 let audioStarted = false;
-const catalogs = new Map<number, string[]>();
+const catalogs = new Map<number, TrackState['rows']>();
 const timeline = new VisualTimeline();
 const audio = new AudioDevice(updateControls, audioFailed);
 const interpolation = element<HTMLInputElement>('output-interp');
