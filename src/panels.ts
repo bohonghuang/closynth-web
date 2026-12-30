@@ -311,7 +311,7 @@ class ChannelRow {
     showText(this.voiceText, String(state.voiceCount));
     for (let i = 0; i < this.fields.length; i++) {
       const value = state.fields[i];
-      showText(this.fields[i], value == null ? '' : String(typeof value === 'number' ? Math.round(value * 1000) / 1000 : value));
+      showText(this.fields[i], value == null ? '' : String(value));
     }
   }
 

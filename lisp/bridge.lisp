@@ -50,6 +50,13 @@
           (closynth-cli:*disabled-tracks* (when ,synth (session-frozen-tracks ,session))))
      ,@body))
 
+(defun display-slot-number (value)
+  ;; Test the Lisp sentinels before JS loses the integer/float distinction.
+  (cond ((or (eql value most-positive-fixnum) (eql value most-positive-single-float)) "+∞")
+        ((or (eql value most-negative-fixnum) (eql value most-negative-single-float)) "-∞")
+        ((floatp value) (format nil "~,2F" value))
+        (t value)))
+
 (defun song-label (song)
   (typecase song
     (string song)
@@ -86,10 +93,7 @@
       (loop for slot in (slot-names event)
             for value = (read-slot event slot)
             when (numberp value) do
-              (let* ((field (format nil "~C~A" (char (symbol-name slot) 0) value))
-                     (width (min 5 (length field))))
-                (write-string field out :end width)
-                (dotimes (i (- 5 width)) (write-char #\Space out))))
+              (format out "~C~4A" (char (symbol-name slot) 0) (display-slot-number value)))
       (write-char #\│ out))))
 
 (defun event-label (event)
@@ -494,7 +498,7 @@
                                                (if (and (slot-exists-p channel slot) (slot-boundp channel slot))
                                                    (let ((value (slot-value channel slot)))
                                                      (typecase value
-                                                       (real value)
+                                                       (real (display-slot-number value))
                                                        (symbol (string-downcase (symbol-name value)))
                                                        (t :null)))
                                                    :null))

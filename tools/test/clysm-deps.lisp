@@ -32,3 +32,12 @@
   (closynth-cli:apply-resampler-override voice)
   (assert (typep (closynth:resampled-source-resampler source) 'closynth:nearest-resampler)))
 (format t "Clysm infinities and nearest override passed.~%")
+
+(loop for (value expected) in (list (list most-positive-fixnum "+∞")
+                                     (list most-negative-fixnum "-∞")
+                                     (list most-positive-single-float "+∞")
+                                     (list most-negative-single-float "-∞")
+                                     (list (1- most-positive-fixnum) (1- most-positive-fixnum))
+                                     '(0.5 "0.50") '(12.346 "12.35") '(-1.0d0 "-1.00") '(12 12))
+      do (assert (equal (closynth-web::display-slot-number value) expected)))
+(format t "Slot number display passed.~%")
