@@ -2,42 +2,45 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RecordingSource } from '../../src/recording-source.ts';
 
-test('video frames select the matching engine block without splitting or drifting the PCM timeline', () => {
-  const rate = 32000;
-  const fps = 47;
-  const blockFrames = 269;
-  let rendered = 0;
-  let displayed;
-  const source = new RecordingSource(rate, fps, blockFrames, pcm => {
-    for (let i = 0; i < pcm.length; i += 2) {
-      pcm[i] = rendered;
-      pcm[i + 1] = -1 - rendered++;
+for (const [rate, fps, blockFrames] of [[32000, 47, 681], [32000, 60, 267], [44100, 60, 735]]) {
+  test(`video uses the PCM onset of each sampled block (${rate} Hz, ${fps} FPS, ${blockFrames} samples/block)`, () => {
+    let rendered = 0;
+    const source = new RecordingSource(rate, fps, blockFrames, pcm => {
+      for (let i = 0; i < pcm.length; i += 2) {
+        pcm[i] = rendered;
+        pcm[i + 1] = -1 - rendered++;
+      }
+      return false;
+    }, () => ({ start: rendered - blockFrames }));
+    const limit = rate * 2;
+    const ticks = Math.ceil((limit + blockFrames) * fps / rate);
+    const starts = [...new Set(Array.from({ length: ticks }, (_, i) =>
+      Math.floor(i * rate / fps / blockFrames) * blockFrames).filter(start => start < limit))];
+    let cursor = 0;
+    for (const [i, expected] of starts.entries()) {
+      const { start, pcm, snapshot, done } = source.next(1, limit);
+      assert.equal(start, cursor);
+      assert.equal(start, expected);
+      assert.equal(snapshot.start, start);
+      assert.equal(pcm.length / 2, (starts[i + 1] ?? limit) - start);
+      assert.equal(done, false);
+      for (let j = 0; j < pcm.length; j += 2) {
+        if (pcm[j] !== cursor || pcm[j + 1] !== -1 - cursor) assert.fail(`Lost PCM at ${cursor}`);
+        cursor++;
+      }
     }
-    return false;
-  }, () => ({ start: rendered - blockFrames }));
-  let cursor = 0;
-  const duration = 2;
-  for (let frame = 0; frame < duration * fps; frame++) {
-    const { start, pcm, snapshot } = source.next();
-    if (snapshot) displayed = snapshot.start;
-    assert.equal(start, cursor);
-    assert.equal(displayed, start - start % blockFrames);
-    assert.equal(pcm.length / 2, Math.floor((frame + 1) * rate / fps) - start);
-    for (let i = 0; i < pcm.length; i += 2) {
-      if (pcm[i] !== cursor || pcm[i + 1] !== -1 - cursor) assert.fail(`Lost PCM at ${cursor}`);
-      cursor++;
-    }
-  }
-  assert.equal(cursor, duration * rate);
-});
+    assert.equal(cursor, limit);
+  });
+}
 
-test('returns the last partial frame without padding and signals the end on that frame', () => {
-  const source = new RecordingSource(360, 60, 7, pcm => {
-    pcm.set([1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7]);
-    return true;
-  }, () => ({ finished: true }));
-  assert.deepEqual(source.next(), { start: 0, pcm: Float32Array.of(1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6), snapshot: { finished: true }, done: false });
-  assert.deepEqual(source.next(), { start: 6, pcm: Float32Array.of(7, -7), snapshot: undefined, done: true });
+test('returns the last partial video frame without padding and signals natural song end', () => {
+  let rendered = 0;
+  const source = new RecordingSource(360, 60, 3, pcm => {
+    for (let i = 0; i < pcm.length; i += 2) { pcm[i] = ++rendered; pcm[i + 1] = -rendered; }
+    return rendered === 9;
+  }, () => ({ start: rendered - 3 }));
+  assert.deepEqual(source.next(), { start: 0, pcm: Float32Array.of(1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6), snapshot: { start: 0 }, done: false });
+  assert.deepEqual(source.next(), { start: 6, pcm: Float32Array.of(7, -7, 8, -8, 9, -9), snapshot: { start: 6 }, done: true });
 });
 
 test('audio-only batches preserve adjacent stereo samples at the requested rate', () => {

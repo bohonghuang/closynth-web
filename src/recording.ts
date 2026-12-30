@@ -81,23 +81,28 @@ export async function recordViewport(app: HTMLElement, options: RecordingOptions
   signal.addEventListener('abort', cancel, { once: true });
   try {
     const video = capture && encoding && new CanvasSource(capture.canvas, encoding);
-    if (video) output.addVideoTrack(video, { frameRate: fps });
+    // A fixed frame rate in the container would snap PCM-aligned timestamps back to the nominal FPS grid.
+    if (video) output.addVideoTrack(video);
     await output.start();
-    const frames = video ? duration * fps : duration;
-    for (let frame = 0; frame < frames; frame++) {
+    const limit = duration * sampleRate;
+    for (;;) {
       signal.throwIfAborted();
-      const { start, pcm, snapshot, done } = await next();
+      const { start, pcm, done } = await next();
       signal.throwIfAborted();
       if (!pcm.length) break;
       // The worker renders directly at this rate. Do not resample or relabel its PCM.
-      const sample = new AudioSample({ data: pcm, format: 'f32', sampleRate, numberOfChannels: 2, timestamp: start / sampleRate });
+      const timestamp = start / sampleRate;
+      const sample = new AudioSample({ data: pcm, format: 'f32', sampleRate, numberOfChannels: 2, timestamp });
+      const sampleCount = pcm.length / 2;
       try {
-        if (capture && (frame === 0 || snapshot)) await capture.paint(signal);
-        if (video) await Promise.all([audio.add(sample), video.add(frame / fps, 1 / fps)]);
-        else await audio.add(sample);
+        if (capture && video) {
+          await capture.paint(signal);
+          await Promise.all([audio.add(sample), video.add(timestamp, sampleCount / sampleRate)]);
+        } else await audio.add(sample);
       } finally { sample.close(); }
-      progress(done ? 100 : Math.floor((frame + 1) * 100 / frames));
-      if (done) break;
+      const end = start + sampleCount;
+      progress(done ? 100 : Math.floor(end * 100 / limit));
+      if (done || end >= limit) break;
     }
     signal.throwIfAborted();
     await output.finalize();

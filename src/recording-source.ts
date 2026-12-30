@@ -7,8 +7,7 @@ export class RecordingSource {
   private readonly render: (pcm: Float32Array<ArrayBuffer>) => boolean;
   private readonly snapshot?: () => Snapshot;
   private offset: number;
-  private blockNumber = 0;
-  private displayedBlock = 0;
+  private position = 0;
   private frame = 0;
   private ended = false;
 
@@ -29,22 +28,23 @@ export class RecordingSource {
     if (this.ended) return false;
     this.ended = this.render(this.block);
     this.offset = 0;
-    this.blockNumber++;
     return true;
   }
 
-  next(frames = 1) {
-    const start = Math.floor(this.frame * this.rate / this.fps);
-    this.frame += frames;
-    const end = Math.floor(this.frame * this.rate / this.fps);
+  private nextVideoBoundary(start: number) {
+    const blockFrames = this.block.length / 2;
+    // Sample the engine block containing each video tick, as in live playback.
+    // Use that block's PCM start for presentation, not the later nominal tick.
+    const nextTick = Math.ceil((start + blockFrames) * this.fps / this.rate);
+    return Math.floor(nextTick * this.rate / (this.fps * blockFrames)) * blockFrames;
+  }
+
+  next(frames = 1, limit = Infinity) {
+    const start = this.position;
+    const boundary = this.snapshot ? this.nextVideoBoundary(start) : Math.floor((this.frame += frames) * this.rate / this.fps);
+    const end = Math.min(boundary, limit);
     const pcm = new Float32Array(2 * (end - start));
-    let snapshot: Snapshot | undefined;
-    // Sample the visual state of the block containing the frame's first sample,
-    // before rendering any further blocks needed for this frame's audio.
-    if (this.snapshot && this.available() && this.blockNumber !== this.displayedBlock) {
-      this.displayedBlock = this.blockNumber;
-      snapshot = this.snapshot();
-    }
+    const snapshot = this.snapshot && pcm.length && this.available() ? this.snapshot() : undefined;
     let copied = 0;
     while (copied < pcm.length && this.available()) {
       const length = Math.min(pcm.length - copied, this.block.length - this.offset);
@@ -52,6 +52,7 @@ export class RecordingSource {
       this.offset += length;
       copied += length;
     }
+    this.position += copied / 2;
     return { start, pcm: copied === pcm.length ? pcm : pcm.subarray(0, copied), snapshot, done: this.done };
   }
 }
