@@ -212,7 +212,8 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
 .steppers button:first-child { border-start-end-radius: .5rem; }
 .steppers button:last-child { border-end-end-radius: .5rem; margin-block-start: -1px; }
 .steppers button:hover, .steppers button:focus-visible { z-index: 1; }
-.slot-label[tabindex="0"] { cursor: text; }
+.slot-value { padding-inline: .2em; margin-inline: -.2em; }
+.slot-label[tabindex="0"] .slot-value { cursor: text; }
 .slot-editor {
   position: fixed; inset: auto; margin: 0; padding: 0; border: 0;
   background: transparent; color: inherit; font: inherit; overflow: visible;

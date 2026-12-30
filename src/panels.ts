@@ -305,8 +305,10 @@ class ChannelRow {
     for (let i = first; i < names.length; i++) {
       const name = names[i];
       const node = span('channel-extra slot-label');
-      const text = textIn(node);
-      this.editor.bind(text, `Channel ${this.index} ${name}`, action =>
+      const hit = span('slot-value');
+      const text = textIn(hit);
+      node.append(hit);
+      this.editor.bind(node, text, `Channel ${this.index} ${name}`, action =>
         this.actions.slot(this.index, this.objectId, name, action));
       this.node.append(node);
       this.fields.push({ name, node, text });

@@ -14,6 +14,8 @@ export class SlotEditor {
   private send?: Send;
   private requestId?: number;
   private value?: SlotValue;
+  private editing = false;
+  private closeOnSuccess = false;
 
   constructor() {
     this.popup.className = 'numeric-editor slot-editor';
@@ -39,9 +41,10 @@ export class SlotEditor {
       if (this.value) this.submit(this.value.locked ? { action: 'unlock' } : { action: 'lock', source: this.input.value });
     });
     this.input.addEventListener('input', () => this.setError(''));
+    this.input.addEventListener('focus', () => { this.editing = true; });
     this.input.addEventListener('keydown', event => {
       if (event.isComposing) return;
-      if (event.key === 'Enter') this.submit({ action: 'write', source: this.input.value });
+      if (event.key === 'Enter') this.finish();
       else if (this.value?.integer && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) this.step(event.key === 'ArrowUp' ? 1 : -1);
       else return;
       event.preventDefault();
@@ -52,30 +55,43 @@ export class SlotEditor {
       this.anchor?.focus({ preventScroll: true });
       this.dismiss();
     });
-    window.addEventListener('scroll', event => {
-      if (!(event.target instanceof Node && this.popup.contains(event.target))) this.dismiss();
+    document.addEventListener('pointerdown', event => {
+      if (this.anchor && !this.popup.contains(event.target as Node)) {
+        if (this.editing) this.finish(true);
+        else this.dismiss();
+      }
     }, true);
-    window.addEventListener('resize', () => this.dismiss());
+    const reposition = (event: Event) => {
+      if (!this.anchor || (event.target instanceof Node && this.popup.contains(event.target))) return;
+      if (this.editing) this.place();
+      else this.dismiss();
+    };
+    window.addEventListener('scroll', reposition, true);
+    window.addEventListener('resize', reposition);
   }
 
-  bind(label: Text, name: string, send: Send): void {
-    const anchor = label.parentElement!;
-    // Closing the overlay can generate pointerenter on a newly exposed cell without any mouse movement.
-    anchor.addEventListener('pointermove', event => {
-      if (this.anchor !== anchor && event.pointerType !== 'touch') this.show(anchor, label, name, send);
+  bind(anchor: HTMLElement, label: Text, name: string, send: Send): void {
+    const hit = label.parentElement!;
+    // Only actual mouse movement opens the editor, not pointerenter caused by closing an overlay.
+    hit.addEventListener('pointermove', event => {
+      if (!this.editing && this.anchor !== anchor && event.pointerType !== 'touch') this.show(anchor, label, name, send);
     });
-    anchor.addEventListener('pointerleave', event => {
-      if (this.anchor === anchor && event.pointerType !== 'touch') this.dismiss();
+    hit.addEventListener('pointerleave', event => {
+      if (!this.editing && this.anchor === anchor && event.pointerType !== 'touch') this.dismiss();
     });
-    anchor.addEventListener('focus', () => this.show(anchor, label, name, send));
+    anchor.addEventListener('focus', () => {
+      if (!this.editing && anchor.matches(':focus-visible')) this.show(anchor, label, name, send);
+    });
     anchor.addEventListener('focusout', event => {
-      if (this.anchor === anchor && !anchor.contains(event.relatedTarget as Node | null)) this.dismiss();
+      if (this.anchor !== anchor || anchor.contains(event.relatedTarget as Node | null)) return;
+      if (!this.editing) this.dismiss();
+      else if (event.relatedTarget) this.finish(true);
     });
     const focusInput = () => {
       this.show(anchor, label, name, send);
       if (this.anchor === anchor) this.input.focus({ preventScroll: true });
     };
-    anchor.addEventListener('click', event => { if (!this.popup.contains(event.target as Node)) focusInput(); });
+    hit.addEventListener('click', event => { if (!this.popup.contains(event.target as Node)) focusInput(); });
     anchor.addEventListener('keydown', event => {
       if (event.target !== anchor) return;
       if (event.key === 'Enter') {
@@ -95,6 +111,8 @@ export class SlotEditor {
     this.send = undefined;
     this.requestId = undefined;
     this.value = undefined;
+    this.editing = false;
+    this.closeOnSuccess = false;
     this.labelRange.selectNodeContents(this.popup);
     this.popup.hidePopover();
     this.popup.remove();
@@ -104,11 +122,12 @@ export class SlotEditor {
     if (this.requestId !== requestId) return;
     this.requestId = undefined;
     if ('error' in result) {
+      this.closeOnSuccess = false;
       this.input.readOnly = !this.value;
       this.setError(result.error);
       return;
     }
-    if (!result.value) { this.dismiss(); return; }
+    if (!result.value || this.closeOnSuccess) { this.dismiss(); return; }
     const { source, integer, locked } = this.value = result.value;
     this.input.value = source;
     this.input.readOnly = false;
@@ -147,7 +166,7 @@ export class SlotEditor {
     this.lock.removeAttribute('title');
     this.shackle.setAttribute('d', 'M8 10V7a4 4 0 0 1 8 0');
     this.steppers.hidden = true;
-    anchor.append(this.popup);
+    label.parentElement!.append(this.popup);
     this.popup.showPopover();
     this.place();
   }
@@ -166,8 +185,19 @@ export class SlotEditor {
     this.submit({ action: 'step', source: this.input.value, delta });
   }
 
+  private finish(outside = false): void {
+    const source = this.input.value;
+    if (!this.value || !source.trim() || source === this.value.source) {
+      this.dismiss();
+      return;
+    }
+    this.submit({ action: 'write', source });
+    if (outside) this.dismiss();
+    else this.closeOnSuccess = true;
+  }
+
   private submit(action: SlotAction): void {
-    if (!this.value || this.requestId !== undefined) return;
+    if (!this.value || !this.input.value.trim() || this.requestId !== undefined) return;
     this.requestId = this.send?.(action);
     if (this.requestId !== undefined) {
       this.input.readOnly = true;
