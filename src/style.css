@@ -94,6 +94,16 @@ h2 { font-size: 1rem; color: var(--accent); }
 #play, #record { display: grid; place-items: center; inline-size: 44px; padding: 0; touch-action: manipulation; }
 #play { color: var(--active); }
 #record { color: #ff4565; }
+body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  body:has(#record-dialog[open].is-exporting) #record circle {
+    animation: record-breathe 1s ease-in-out infinite alternate;
+  }
+}
+@keyframes record-breathe {
+  from { opacity: 1; }
+  to { opacity: .3333; }
+}
 #record-dialog {
   color: inherit; background: var(--layer); border: 1px solid var(--accent); border-radius: .65rem;
   inline-size: min(34rem, calc(100% - 1.5rem)); max-block-size: calc(100dvh - 1.5rem); padding: 0;

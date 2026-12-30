@@ -24,6 +24,9 @@
           </a>
         </div>
         <div class="transport">
+          <button id="record" type="button" disabled aria-label="Export" title="Export">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg>
+          </button>
           <div class="play-control">
             <button id="play" type="button" disabled aria-label="Play" title="Play · right-click for Synth">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
@@ -33,9 +36,6 @@
             </button>
             <button id="event-error-badge" type="button" popovertarget="event-errors" hidden></button>
           </div>
-          <button id="record" type="button" disabled aria-label="Export" title="Export">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg>
-          </button>
           <output id="phase" class="sr-only" aria-live="polite">STOP</output>
         </div>
         <input id="file" type="file" aria-label="Add music libraries or one library with song files" multiple hidden>

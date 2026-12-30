@@ -21,7 +21,7 @@ Each library keeps its own list. Use its **+** to append local song files or a s
 
 ## Interaction contracts
 
-- The playback button follows the logo. A secondary action enters Synth; either primary or secondary activation in Synth returns directly to Play without replacing the audio stream.
+- The export button precedes Play on desktop and mobile. A secondary action on Play enters Synth; either primary or secondary activation in Synth returns directly to Play without replacing the audio stream.
 - Playback skips failed `event-note-on` events, including timed note-ons. Program changes accept a `continue` restart when the backend offers one; unrecoverable program changes and other event errors propagate. The red badge on Play opens the current song’s ignored note errors; closing the list clears them.
 - On mobile, the Playlist menu sits at the left, the logo stays centered, and the Settings gear sits at the right. BPM is shown only when Settings is open; on desktop it remains visible in the toolbar.
 - A channel number toggles mute on primary activation and solo on secondary activation.
