@@ -10,7 +10,7 @@ import { VisualTimeline } from './visual-clock.ts';
 import { secondaryAction } from './secondary-action.ts';
 import { recordingOptions, recordViewport, type RecordingFrame } from './recording.ts';
 import { setupRecordingSteppers } from './recording-controls.ts';
-import { supportsVideoExport } from './viewport-capture.ts';
+import { supportsVideoExport, viewportCapture } from './viewport-capture.ts';
 
 const assetRoot = new URL(import.meta.env.BASE_URL + 'engine/', document.baseURI);
 const hostUrl = new URL('clysm/web/lib.mjs', assetRoot).href;
@@ -47,6 +47,9 @@ const recordActions = element('record-actions');
 const recordProgress = element<HTMLProgressElement>('record-progress');
 const recordStatus = element('record-status');
 const recordError = element('record-error');
+const recordPreview = element<HTMLButtonElement>('record-preview');
+const previewDialog = element<HTMLDialogElement>('record-preview-dialog');
+const previewFrame = element<HTMLCanvasElement>('record-preview-frame');
 const setRecordingLayout = setupRecordingSteppers(recordForm);
 const eventErrorBadge = element<HTMLButtonElement>('event-error-badge');
 const eventErrors = element('event-errors');
@@ -699,6 +702,45 @@ record.addEventListener('click', () => {
   recordDialog.showModal();
 });
 recordVideo.addEventListener('change', showVideoOptions);
+let preview: AbortController | undefined;
+previewFrame.addEventListener('click', () => previewDialog.close());
+previewDialog.addEventListener('close', () => {
+  preview?.abort();
+  previewFrame.hidden = true;
+  previewFrame.width = previewFrame.height = 0;
+});
+recordPreview.addEventListener('click', async () => {
+  if (preview) return;
+  const fields = ['width', 'height', 'dpi'].map(name => recordForm.elements.namedItem(name) as HTMLInputElement);
+  if (!fields.every(field => field.reportValidity())) return;
+  const [width, height, dpi] = fields.map(field => field.valueAsNumber);
+  const job = preview = new AbortController();
+  recordError.hidden = true;
+  try {
+    previewDialog.showModal();
+    const capture = viewportCapture(app, width, height, dpi);
+    try {
+      await capture.paint(AbortSignal.any([job.signal, AbortSignal.timeout(5000)]));
+      if (!previewDialog.open) return;
+      previewFrame.width = width;
+      previewFrame.height = height;
+      const context = previewFrame.getContext('2d');
+      if (!context) throw new Error('Cannot initialize the preview canvas.');
+      context.drawImage(capture.canvas, 0, 0);
+      previewFrame.hidden = false;
+    } finally {
+      capture.close();
+    }
+  } catch (error) {
+    if (previewDialog.open) {
+      previewDialog.close();
+      recordError.textContent = `Cannot preview: ${reason(error)}`;
+      recordError.hidden = false;
+    }
+  } finally {
+    preview = undefined;
+  }
+});
 function closeRecordDialog() {
   if (recording) failRecording(new DOMException('Export cancelled', 'AbortError'));
   else recordDialog.close();

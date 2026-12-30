@@ -106,11 +106,13 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
   from { opacity: 1; }
   to { opacity: .3333; }
 }
-#record-dialog {
+#record-dialog, #record-preview-dialog {
   color: inherit; background: var(--layer); border: 1px solid var(--accent); border-radius: .65rem;
   inline-size: min(34rem, calc(100% - 1.5rem)); max-block-size: calc(100dvh - 1.5rem); padding: 0;
 }
-#record-dialog::backdrop { background: #080610b8; }
+#record-dialog::backdrop, #record-preview-dialog::backdrop { background: #080610b8; }
+#record-preview-dialog { inline-size: fit-content; max-inline-size: calc(100% - 1.5rem); }
+#record-preview-frame { display: block; max-inline-size: 100%; max-block-size: calc(100dvh - 5rem); object-fit: contain; cursor: pointer; }
 .record-titlebar { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .25rem .4rem .25rem .85rem; background: var(--control); border-bottom: 1px solid var(--edge); }
 .record-titlebar h2 { color: inherit; }
 #record-options, #record-options fieldset { display: grid; gap: .65rem; min-inline-size: 0; margin: 0; border: 0; }
@@ -123,6 +125,9 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
 .record-row { justify-content: space-between; flex-wrap: wrap; }
 .record-encoder, .record-container { flex: 1 1 auto; }
 .record-row > .record-pair { margin-inline-start: auto; }
+.record-size-row { justify-content: flex-start; }
+.record-size-row > .record-pair { margin-inline-start: 0; }
+#record-preview { flex: 1; min-block-size: 2.35rem; }
 .record-encoder select, .record-container select { flex: 1; }
 .record-encoder select { min-inline-size: 7.5rem; }
 .record-types { gap: .75rem; }

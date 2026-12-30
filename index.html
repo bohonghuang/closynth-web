@@ -241,7 +241,7 @@
               <label class="record-encoder">Encoder <select name="videoCodec"><option value="auto">Auto</option><option value="avc">H.264</option><option value="vp8">VP8</option><option value="vp9">VP9</option><option value="av1">AV1</option><option value="hevc">HEVC</option></select></label>
               <div class="record-pair"><label for="video-bitrate">Bitrate (kb/s)</label><input id="video-bitrate" class="numeric-field" name="videoBitrate" type="number" min="1" max="1000000" value="5000" required aria-label="Video bitrate (kb/s)"></div>
             </div>
-            <div class="record-row">
+            <div class="record-row record-size-row">
               <div class="record-resolution" role="group" aria-label="Resolution">
                 <span>Resolution</span>
                 <input class="numeric-field" name="width" type="number" min="2" max="8192" value="1280" required aria-label="Width">
@@ -249,6 +249,7 @@
                 <input class="numeric-field" name="height" type="number" min="2" max="8192" value="720" required aria-label="Height">
               </div>
               <div class="record-pair"><label for="record-dpi">DPI</label><input id="record-dpi" class="numeric-field" name="dpi" type="number" min="24" max="600" value="85" required aria-label="DPI"></div>
+              <button id="record-preview" type="button">Preview</button>
             </div>
           </fieldset>
           <fieldset>
@@ -266,6 +267,15 @@
           <button id="record-submit" type="submit">Export</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="record-preview-dialog" aria-labelledby="record-preview-heading">
+      <form method="dialog" class="record-titlebar">
+        <h2 id="record-preview-heading">Preview</h2>
+        <button class="icon-button" aria-label="Close preview">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </form>
+      <canvas id="record-preview-frame" role="img" aria-label="Video export frame" width="0" height="0" hidden></canvas>
     </dialog>
     <script type="module" src="./src/main.ts"></script>
   </body>
