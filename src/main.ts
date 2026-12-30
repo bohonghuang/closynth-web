@@ -101,6 +101,7 @@ const panels = new Panels({ channel: (action, index) => send({ type: 'setChannel
     send({ type: 'channelSlot', index, objectId, name, ...action }, id);
     return id;
   },
+  unwatchSlot: watchId => send({ type: 'unwatchChannelSlot', watchId }),
   step: (index, delta, emit) => send({ type: 'stepTrack', index, delta, emit }),
   jump: (index, position, emit) => send({ type: 'jumpTrack', index, position, emit }),
   close: index => send({ type: 'closeTrack', index }),
@@ -146,7 +147,8 @@ function updateControls() {
 }
 
 function send(message: Command, id = ++requestId, transfer: Transferable[] = []) {
-  if (recording && message.type !== 'recordStart' && message.type !== 'recordFrame' && message.type !== 'waveformWidth') return;
+  if (recording && message.type !== 'recordStart' && message.type !== 'recordFrame' &&
+      message.type !== 'waveformWidth' && message.type !== 'unwatchChannelSlot') return;
   worker?.postMessage({ ...message, sessionId, requestId: id } satisfies Request, transfer);
 }
 

@@ -22,6 +22,7 @@ let awaitingAudio = false;
 let lastEpoch = 0;
 let reportedEventErrors = 0;
 let eventErrorView: number | undefined;
+let watchedSlot: { id: number; index: number; objectId: number; name: string } | undefined;
 const pianoNotes: PendingPianoNotes = new Map();
 const heldKeys = new Map<number, number>();
 
@@ -55,6 +56,16 @@ function detach() {
 
 function captureSnapshot(withWaveform = false) {
   const snapshot = engine.snapshot(-1);
+  if (watchedSlot) {
+    const { id, index, objectId, name } = watchedSlot;
+    const field = snapshot.channelFields.indexOf(name);
+    const channel = snapshot.channels.find(channel => channel.index === index);
+    if (channel?.objectId !== objectId || channel.fields[field] == null) watchedSlot = undefined;
+    else {
+      const value = engine.channelSlot(index, objectId, name, 'read', '', 0);
+      if (value) snapshot.watchedSlot = { requestId: id, source: value.source };
+    }
+  }
   for (const track of snapshot.tracks) {
     if (track.rows === catalogs.get(track.index)) track.rows = [];
     else catalogs.set(track.index, track.rows);
@@ -304,11 +315,15 @@ async function control(request: Exclude<Request, { type: 'addLibraries' }>) {
       engine.setChannel(request.action, request.index);
       capture = !live();
       break;
+    case 'unwatchChannelSlot':
+      if (watchedSlot?.id === request.watchId) watchedSlot = undefined;
+      return;
     case 'channelSlot': {
       const { index, objectId, name, action } = request;
       try {
         const value = engine.channelSlot(index, objectId, name, action,
           'source' in request ? request.source : '', 'delta' in request ? request.delta : 0);
+        if (action === 'read' && value) watchedSlot = { id, index, objectId, name };
         post({ type: 'channelSlot', sessionId, requestId: id, result: { value } });
       } catch (error) {
         post({ type: 'channelSlot', sessionId, requestId: id, result: { error: reason(error) } });

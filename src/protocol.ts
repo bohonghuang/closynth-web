@@ -69,6 +69,7 @@ export interface Snapshot {
   channels: ChannelState[];
   tracks: TrackState[];
   waveform?: WaveformFrame;
+  watchedSlot?: { requestId: number; source: string };
 }
 
 export type ChannelAction = 'mute' | 'solo' | 'invert';
@@ -134,6 +135,7 @@ export type Command = PlaylistCommand
   | { type: 'waveformWidth'; width: number }
   | { type: 'setChannel'; action: ChannelAction; index: number }
   | ({ type: 'channelSlot'; index: number; objectId: number; name: string } & SlotAction)
+  | { type: 'unwatchChannelSlot'; watchId: number }
   | { type: 'pianoNote'; channel: number; note: PianoNote }
   | { type: 'stepTrack'; index: number; delta: -1 | 1; emit: boolean }
   | { type: 'jumpTrack'; index: number; position: number; emit: boolean }

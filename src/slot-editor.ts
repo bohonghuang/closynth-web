@@ -1,4 +1,4 @@
-import type { SlotAction, SlotResult, SlotValue } from './protocol.ts';
+import type { SlotAction, SlotResult, SlotValue, Snapshot } from './protocol.ts';
 
 type Send = (action: SlotAction) => number | undefined;
 
@@ -13,11 +13,12 @@ export class SlotEditor {
   private anchor?: HTMLElement;
   private send?: Send;
   private requestId?: number;
+  private watchId?: number;
   private value?: SlotValue;
   private editing = false;
   private closeOnSuccess = false;
 
-  constructor() {
+  constructor(private readonly unwatch: (watchId: number) => void) {
     this.popup.className = 'numeric-editor slot-editor';
     this.popup.popover = 'manual';
     this.popup.innerHTML = `
@@ -61,8 +62,16 @@ export class SlotEditor {
         else this.dismiss();
       }
     }, true);
+    // Pointer boundary events can fire on layout changes even when the mouse is still.
+    document.addEventListener('pointermove', event => {
+      if (!this.editing && this.anchor && event.pointerType !== 'touch' &&
+          !this.popup.parentElement?.contains(event.target as Node)) this.dismiss();
+    }, true);
+    document.documentElement.addEventListener('pointerleave', event => {
+      if (!this.editing && event.pointerType !== 'touch') this.dismiss();
+    });
     const reposition = (event: Event) => {
-      if (!this.anchor || (event.target instanceof Node && this.popup.contains(event.target))) return;
+      if (!this.anchor || (event.target instanceof Node && !event.target.contains(this.anchor))) return;
       if (this.editing) this.place();
       else this.dismiss();
     };
@@ -75,9 +84,6 @@ export class SlotEditor {
     // Only actual mouse movement opens the editor, not pointerenter caused by closing an overlay.
     hit.addEventListener('pointermove', event => {
       if (!this.editing && this.anchor !== anchor && event.pointerType !== 'touch') this.show(anchor, label, name, send);
-    });
-    hit.addEventListener('pointerleave', event => {
-      if (!this.editing && this.anchor === anchor && event.pointerType !== 'touch') this.dismiss();
     });
     anchor.addEventListener('focus', () => {
       if (!this.editing && anchor.matches(':focus-visible')) this.show(anchor, label, name, send);
@@ -101,8 +107,11 @@ export class SlotEditor {
     });
   }
 
-  realign(anchor: HTMLElement): void {
-    if (this.anchor === anchor) this.place();
+  refresh({ requestId, source }: NonNullable<Snapshot['watchedSlot']>): void {
+    if (requestId !== this.watchId || this.editing || this.requestId !== undefined ||
+        !this.value || this.value.source === source) return;
+    this.value.source = source;
+    this.setSource(source, this.value.integer);
   }
 
   dismiss(root?: HTMLElement): void {
@@ -110,6 +119,8 @@ export class SlotEditor {
     this.anchor = undefined;
     this.send = undefined;
     this.requestId = undefined;
+    if (this.watchId !== undefined) this.unwatch(this.watchId);
+    this.watchId = undefined;
     this.value = undefined;
     this.editing = false;
     this.closeOnSuccess = false;
@@ -129,12 +140,10 @@ export class SlotEditor {
     }
     if (!result.value || this.closeOnSuccess) { this.dismiss(); return; }
     const { source, integer, locked } = this.value = result.value;
-    this.input.value = source;
+    this.setSource(source, integer);
     this.input.readOnly = false;
     if (integer) this.input.setAttribute('role', 'spinbutton');
     else this.input.removeAttribute('role');
-    if (integer && /^-?\d+$/.test(source)) this.input.setAttribute('aria-valuenow', source);
-    else this.input.removeAttribute('aria-valuenow');
     this.lock.disabled = false;
     this.lock.setAttribute('aria-pressed', String(locked));
     this.lock.setAttribute('aria-label', locked ? 'Unlock value' : 'Lock value');
@@ -142,6 +151,12 @@ export class SlotEditor {
     this.shackle.setAttribute('d', locked ? 'M8 10V7a4 4 0 0 1 8 0v3' : 'M8 10V7a4 4 0 0 1 8 0');
     this.steppers.hidden = !integer;
     this.place();
+  }
+
+  private setSource(source: string, integer: boolean): void {
+    this.input.value = source;
+    if (integer && /^-?\d+$/.test(source)) this.input.setAttribute('aria-valuenow', source);
+    else this.input.removeAttribute('aria-valuenow');
   }
 
   private show(anchor: HTMLElement, label: Text, name: string, send: Send): void {
@@ -153,7 +168,7 @@ export class SlotEditor {
     this.anchor = anchor;
     this.labelRange.selectNode(label);
     this.send = send;
-    this.requestId = id;
+    this.requestId = this.watchId = id;
     this.setError('');
     this.input.value = '';
     this.input.readOnly = true;

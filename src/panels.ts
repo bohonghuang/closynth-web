@@ -7,6 +7,7 @@ import { SlotEditor } from './slot-editor.ts';
 type Actions = {
   channel(action: ChannelAction, index: number): void;
   slot(index: number, objectId: number, name: string, action: SlotAction): number | undefined;
+  unwatchSlot(watchId: number): void;
   step(index: number, delta: -1 | 1, emit: boolean): void;
   jump(index: number, position: number, emit: boolean): void;
   close(index: number): void;
@@ -333,11 +334,7 @@ class ChannelRow {
       const { node, text } = this.fields[i];
       const value = state.fields[i];
       if (value == null) this.editor.dismiss(node);
-      const label = value == null ? '' : String(value);
-      if (text.data !== label) {
-        text.data = label;
-        this.editor.realign(node);
-      }
+      showText(text, value == null ? '' : String(value));
       const tabIndex = value == null || this.busy ? -1 : 0;
       if (node.tabIndex !== tabIndex) node.tabIndex = tabIndex;
     }
@@ -573,7 +570,7 @@ export class Panels {
   private readonly bpm = element('bpm').firstChild as Text;
   private readonly liveVoices = element('live-voices').firstChild as Text;
   private readonly visualizers = new WeakMap<Element, PianoCanvas | WaveformCanvas>();
-  private readonly slotEditor = new SlotEditor();
+  private readonly slotEditor: SlotEditor;
   private readonly resize: ResizeObserver;
   private channels: ChannelRow[] = [];
   private readonly channelSlots: ChannelRow[] = [];
@@ -591,6 +588,7 @@ export class Panels {
   private channelLayoutDirty = true;
 
   constructor(private readonly actions: Actions) {
+    this.slotEditor = new SlotEditor(actions.unwatchSlot);
     this.channelFilter.addEventListener('click', () => {
       this.filterLive = !this.filterLive;
       pressed(this.channelFilter, this.filterLive);
@@ -795,6 +793,7 @@ export class Panels {
       this.updateChannelSlots();
       this.updateChannelVisibility();
     }
+    if (snapshot.watchedSlot) this.slotEditor.refresh(snapshot.watchedSlot);
     if (snapshot.waveform) this.drawWaveforms(snapshot.waveform);
 
     if (!sameOrder(this.tracks, snapshot.tracks)) {
