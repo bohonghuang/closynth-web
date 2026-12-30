@@ -4,7 +4,7 @@ export class AudioDevice {
   private context?: AudioContext;
   private loaded?: Promise<void>;
   private node?: AudioWorkletNode;
-  private interpolate = true;
+  private interpolate = false;
   private readonly stateChanged: () => void;
   private readonly failed: (epoch: number, message: string) => void;
 
