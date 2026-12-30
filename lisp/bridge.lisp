@@ -52,9 +52,9 @@
 
 (defun display-slot-number (value)
   ;; Test the Lisp sentinels before JS loses the integer/float distinction.
-  (cond ((or (eql value most-positive-fixnum) (eql value most-positive-single-float)) "+∞")
+  (cond ((or (eql value most-positive-fixnum) (eql value most-positive-single-float)) "∞")
         ((or (eql value most-negative-fixnum) (eql value most-negative-single-float)) "-∞")
-        ((floatp value) (format nil "~,2F" value))
+        ((typep value '(or float ratio)) (format nil "~,2F" value))
         (t value)))
 
 (defun song-label (song)
