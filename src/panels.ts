@@ -348,6 +348,7 @@ class TrackRow {
   private readonly events = document.createElement('div');
   private readonly extent = document.createElement('div');
   private readonly window = document.createElement('div');
+  private readonly dividers = span('event-dividers');
   private readonly fill = span('event-fill');
   private readonly visible: { node: HTMLButtonElement; content: HTMLSpanElement; row?: TrackState['rows'][number] }[] = [];
   private readonly closeButton: HTMLButtonElement;
@@ -388,6 +389,8 @@ class TrackRow {
     this.events.setAttribute('aria-label', `Track ${index} events`);
     this.extent.className = 'event-extent';
     this.window.className = 'event-window';
+    this.dividers.setAttribute('aria-hidden', 'true');
+    this.window.append(this.dividers);
     this.fill.setAttribute('aria-hidden', 'true');
     this.extent.append(this.window);
     this.events.append(this.extent);
@@ -407,6 +410,8 @@ class TrackRow {
       this.catalog = state.rows;
       const { indices, template, width } = eventColumns(this.catalog);
       this.columns = indices;
+      this.dividers.replaceChildren(...Array.from({ length: Math.max(0, indices.size - 1) },
+        () => document.createElement('span')));
       this.extent.style.setProperty('--event-columns', template);
       this.extent.style.setProperty('--event-width', `${width}ch`);
       for (const item of this.visible) item.row = undefined;

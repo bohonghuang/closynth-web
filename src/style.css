@@ -305,6 +305,8 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
 .events.has-event-columns { overflow-x: auto; }
 .has-event-columns .event-extent { min-inline-size: calc(var(--event-width) + .6rem); }
 .event-columns { display: grid; grid-template-columns: var(--event-columns); }
+.event-dividers { position: absolute; inset: 0 .3rem; z-index: 1; display: grid; grid-template-columns: var(--event-columns); pointer-events: none; }
+.event-dividers > span { border-inline-end: 1px solid color-mix(in srgb, var(--dim) 45%, transparent); transform: translateX(-.5ch); }
 .event:not(.current):hover { background: var(--control); }
 .event.current { position: relative; isolation: isolate; background: #cfd8dc; color: #151220; border-radius: .2rem; font-weight: 600; }
 .event-fill { position: absolute; inset: 0; z-index: -1; background: #50dd8a; transform-origin: left center; transform: scaleX(0); }
