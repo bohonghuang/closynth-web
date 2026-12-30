@@ -494,6 +494,8 @@
     (map-tracks (lambda (track view index) (declare (ignore track)) (push (track-state view index preview) tracks)) session)
     (js:object "bpm" (player-bpm player) "liveVoices" voices "columnChars" (session-column-chars session)
                "channelFields" (session-channel-fields session) "channels" channels
+               "voiceCapacity" (loop for channel across channel-vector when channel
+                                     sum (array-total-size (channel-voices channel)))
                "tracks" (coerce (nreverse tracks) 'vector))))
 
 (defun waveforms (mode width)

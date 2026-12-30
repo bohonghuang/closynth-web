@@ -639,7 +639,7 @@ export class Panels {
 
   apply(snapshot: Snapshot, speedMilli: number): void {
     showText(this.bpm, String(Math.round(snapshot.bpm * speedMilli / 1000)));
-    showText(this.liveVoices, String(snapshot.liveVoices));
+    showText(this.liveVoices, `${snapshot.liveVoices}/${snapshot.voiceCapacity}`);
 
     if (!this.channelFields.firstChild || this.fields.length !== snapshot.channelFields.length ||
         this.fields.some((field, i) => field !== snapshot.channelFields[i])) {
@@ -741,7 +741,7 @@ export class Panels {
     this.updateChannelVisibility();
     this.tracksEmpty.hidden = false;
     showText(this.bpm, '–');
-    showText(this.liveVoices, '0');
+    showText(this.liveVoices, '0/0');
   }
 
   releasePianos(): void {
