@@ -368,7 +368,7 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
     display: flex; inline-size: max-content; block-size: 100%; padding: var(--track-padding); font: .85rem var(--mono);
   }
   .track-card { flex: none; inline-size: var(--track-width); }
-  .track-card.is-wide { inline-size: calc(100cqi - 2 * var(--track-padding)); }
+  .tracks:not(.is-grid) .track-card.is-wide { inline-size: calc(100cqi - 2 * var(--track-padding)); }
   .track-heading button { min-block-size: 28px; min-inline-size: 28px; }
   .events { flex: 1; block-size: auto; min-block-size: 0; overscroll-behavior-y: contain; }
 
@@ -399,9 +399,7 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
     margin-inline: auto; grid-auto-rows: 1fr;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--track-width)), 1fr));
   }
-  .tracks.is-grid .track-list:has(.is-wide) { inline-size: 100%; }
   .tracks.is-grid .track-scroll:has(.track-card) { align-content: safe center; }
   .tracks.is-grid .track-card { inline-size: auto; justify-content: center; }
-  .tracks.is-grid .track-card.is-wide { grid-column: 1 / -1; }
   .tracks.is-grid .events { flex: none; block-size: calc(2 * var(--event-height)); overflow: hidden; }
 }
