@@ -43,6 +43,7 @@ export interface PlaylistUpdate {
 export type KeyWords = [number, number, number, number];
 export interface ChannelState {
   index: number;
+  objectId: number;
   enabled: boolean;
   voiceCount: number;
   keys: KeyWords;
@@ -71,6 +72,10 @@ export interface Snapshot {
 }
 
 export type ChannelAction = 'mute' | 'solo' | 'invert';
+export type SlotAction = { action: 'read' | 'unlock' } | { action: 'write' | 'lock'; source: string }
+  | { action: 'step'; source: string; delta: -1 | 1 };
+export interface SlotValue { source: string; integer: boolean; locked: boolean }
+export type SlotResult = { value: SlotValue | null } | { error: string };
 export type Phase = 'STOP' | 'PLAY' | 'PAUSE' | 'SYNTH';
 
 // A new key releases the previous key on that piano; null only releases it.
@@ -95,6 +100,7 @@ export interface Engine {
   configure(settings: Settings): number;
   enterSynth(): void;
   setChannel(action: ChannelAction, index: number): void;
+  channelSlot(index: number, objectId: number, name: string, action: SlotAction['action'], source: string, delta: number): SlotValue | null;
   channelMutes(): number[];
   setChannelMutes(indices: number[]): void;
   noteOn(channel: number, key: number, velocity: number): boolean;
@@ -127,6 +133,7 @@ export type Command = PlaylistCommand
   | { type: 'configure'; settings: Settings }
   | { type: 'waveformWidth'; width: number }
   | { type: 'setChannel'; action: ChannelAction; index: number }
+  | ({ type: 'channelSlot'; index: number; objectId: number; name: string } & SlotAction)
   | { type: 'pianoNote'; channel: number; note: PianoNote }
   | { type: 'stepTrack'; index: number; delta: -1 | 1; emit: boolean }
   | { type: 'jumpTrack'; index: number; position: number; emit: boolean }
@@ -149,6 +156,7 @@ export type WorkerMessage = { sessionId: number } & (
        playlist?: PlaylistUpdate; snapshot?: Snapshot } & State)
   | { type: 'error'; requestId: number | null; reason: string; epoch?: number }
   | { type: 'eventErrors'; count: number; list?: { view: number; reset: boolean; messages: string[] } }
+  | { type: 'channelSlot'; requestId: number; result: SlotResult }
   | { type: 'snapshot'; epoch: number; frame: number; snapshot: Snapshot }
   | { type: 'recordFrame'; requestId: number; start: number; pcm: Float32Array<ArrayBuffer>; done: boolean; snapshot?: Snapshot }
   | { type: 'health'; epoch: number; sourceFrame: number; underrunFrames: number; peak: number; actualFps: number }

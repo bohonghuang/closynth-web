@@ -95,6 +95,12 @@ function playPiano(channel: number, note: PianoCommand['note']) {
 }
 
 const panels = new Panels({ channel: (action, index) => send({ type: 'setChannel', action, index }),
+  slot: (index, objectId, name, action) => {
+    if (pending || recording || !worker) return;
+    const id = ++requestId;
+    send({ type: 'channelSlot', index, objectId, name, ...action }, id);
+    return id;
+  },
   step: (index, delta, emit) => send({ type: 'stepTrack', index, delta, emit }),
   jump: (index, position, emit) => send({ type: 'jumpTrack', index, position, emit }),
   close: index => send({ type: 'closeTrack', index }),
@@ -269,6 +275,10 @@ function workerMessage(message: WorkerMessage) {
   if (message.type === 'error' && recording &&
       (message.requestId === recording.startId || message.requestId === recording.frame?.id)) {
     failRecording(new Error(message.reason));
+    return;
+  }
+  if (message.type === 'channelSlot') {
+    panels.resolveSlot(message.requestId, message.result);
     return;
   }
   if (message.type === 'eventErrors') {

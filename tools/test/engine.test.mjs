@@ -74,6 +74,52 @@ function waveformPlayer(keys, length, loop, options = settings, cycle) {
   return { player, pcm };
 }
 
+test('channel slot edits keep Lisp precision and restore object locks after song ticks', () => {
+  const player = engine();
+  const library = addLibrary(player, { name: 'slots.gba', bytes: waveformRom(64, true) });
+  const { frameSize } = player.selectSong(library.id, -1, settings);
+  const pcm = new Float32Array(frameSize * 2);
+  const initial = player.snapshot(-1);
+  const channel = initial.channels[0];
+  const slot = (name, action = 'read', source = '', delta = 0) =>
+    player.channelSlot(channel.index, channel.objectId, name, action, source, delta);
+  const field = name => player.snapshot(-1).channels[0].fields[initial.channelFields.indexOf(name)];
+
+  const tune = slot('tune', 'write', '0.1234567');
+  assert.equal(field('tune'), '0.12');
+  assert.equal(tune.integer, false);
+  assert.ok(Math.abs(Number(tune.source) - 0.1234567) < 1e-8);
+  assert.deepEqual(slot('tune', 'write', tune.source), tune);
+  for (const source of ['', '(', '1.0 2.0', '#.(+ 1 2)']) {
+    assert.throws(() => slot('tune', 'write', source));
+    assert.deepEqual(slot('tune'), tune);
+  }
+
+  assert.equal(slot('program').integer, true);
+  assert.deepEqual(slot('program', 'step', '#x10', 1), { source: '17', integer: true, locked: false });
+  assert.equal(slot('program', 'step', '17', -1).source, '16');
+  assert.equal(slot('program', 'lock', '2').locked, true);
+  player.renderInto(pcm, false);
+  assert.equal(field('program'), 2, 'song events do not override the pinned program at render time');
+  assert.equal(slot('program', 'write', '3').locked, true);
+  player.jumpTrack(0, 0, true);
+  assert.equal(field('program'), 0);
+  player.renderInto(pcm, false);
+  assert.equal(field('program'), 3);
+  assert.equal(slot('program', 'unlock').locked, false);
+  player.jumpTrack(0, 0, true);
+  player.renderInto(pcm, false);
+  assert.equal(field('program'), 1);
+
+  slot('program', 'lock', '2');
+  player.resetSong();
+  const replacement = player.snapshot(-1).channels[0];
+  assert.throws(() => slot('program', 'write', '3'), /no longer available/i);
+  assert.equal(player.channelSlot(replacement.index, replacement.objectId, 'program', 'read', '', 0).locked, false);
+  player.renderInto(pcm, false);
+  assert.equal(field('program'), 1);
+});
+
 function near(actual, expected) {
   assert.equal(actual.length, expected.length);
   for (let i = 0; i < actual.length; i++) assert.ok(Math.abs(actual[i] - expected[i]) < 1e-6, `sample ${i}`);

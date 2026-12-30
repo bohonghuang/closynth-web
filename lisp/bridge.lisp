@@ -14,11 +14,13 @@
 (defstruct session
   player library song settings frame-size storage left right
   frozen-tracks track-views channel-class channel-slots channel-fields
+  (slot-objects (make-hash-table :test 'eq)) (slot-locks (make-hash-table :test 'eq))
   (disabled (make-hash-table)) (event-errors (make-event-errors)))
 
 (defvar *session* nil)
 (defvar *libraries* (make-hash-table))
 (defvar *next-library* 0)
+(defvar *next-slot-object* 0)
 
 (defun read-settings (object)
   (let* ((name (js:get object "resampler"))
@@ -81,7 +83,71 @@
             collect name)))
 
 (defun readable-field-p (value)
-  (or (realp value) (and value (symbolp value))))
+  (or (realp value) (and (symbolp value) (symbol-package value))))
+
+(defun slot-object-id (session object)
+  (let ((objects (session-slot-objects session)))
+    (or (gethash object objects)
+        (setf (gethash object objects) (incf *next-slot-object*)))))
+
+(defun read-slot-expression (source)
+  (with-standard-io-syntax
+    (let ((*read-eval* nil)
+          (*package* (find-package :closynth-web))
+          (eof (gensym)))
+      (multiple-value-bind (value end) (read-from-string source nil eof)
+        (when (or (eq value eof) (not (eq (read-from-string source nil eof :start end) eof)))
+          (error "Enter exactly one Lisp value"))
+        value))))
+
+(defun edit-object-slot (session object definition action source delta)
+  (let* ((slot (c2mop:slot-definition-name definition))
+         (locks (session-slot-locks session))
+         (entries (gethash object locks))
+         (locked (assoc slot entries)))
+    (cond ((string= action "unlock")
+           (let ((remaining (remove slot entries :key #'car)))
+             (if remaining (setf (gethash object locks) remaining) (remhash object locks)))
+           (setf locked nil))
+          ((not (string= action "read"))
+           (let* ((input (read-slot-expression source))
+                  (value (if (string= action "step") (+ input delta) input)))
+             (setf (slot-value object slot) value)
+             (cond (locked (setf (cdr locked) value))
+                   ((string= action "lock")
+                    (setf locked (cons slot value)
+                          (gethash object locks) (cons locked entries)))))))
+    (let ((value (slot-value object slot)))
+      (if (readable-field-p value)
+          (with-standard-io-syntax
+            (let ((*package* (find-package :closynth-web)))
+              (js:object "source" (write-to-string value)
+                         "integer" (if (subtypep (c2mop:slot-definition-type definition) 'integer) t :false)
+                         "locked" (if locked t :false))))
+          :null))))
+
+(defun channel-slot (index object-id name action source delta)
+  (let* ((session *session*)
+         (channels (and session (player-channels (session-player session))))
+         (object (and channels (< -1 index (length channels)) (aref channels index))))
+    (unless (and object (eql object-id (gethash object (session-slot-objects session)))
+                 (closynth::channel-valid-p object))
+      (error "This channel is no longer available"))
+    (let* ((slot (find name (session-channel-slots session) :test #'string-equal))
+           (definition (and slot (find slot (c2mop:class-slots (class-of object))
+                                       :key #'c2mop:slot-definition-name))))
+      (unless (and definition (slot-boundp object slot))
+        (error "This slot is no longer available"))
+      (edit-object-slot session object definition action source delta))))
+
+(defmethod player-tick :after ((player player))
+  ;; Restore after song events and channel ticks, before this block is rendered.
+  (when (and *session* (eq player (session-player *session*)))
+    (let ((locks (session-slot-locks *session*)))
+      (unless (zerop (hash-table-count locks))
+        (loop for object across (player-channels player) do
+          (dolist (entry (gethash object locks))
+            (setf (slot-value object (car entry)) (cdr entry))))))))
 
 (defun vector-label (events)
   (let ((cells (make-array (length events))))
@@ -175,6 +241,8 @@
           (session-channel-slots session) nil
           (session-channel-fields session) #())
     (clrhash (session-disabled session))
+    (clrhash (session-slot-objects session))
+    (clrhash (session-slot-locks session))
     (reset-scope)
     (refresh-tracks session)))
 
@@ -483,7 +551,8 @@
                                   (let ((word (ash key -5)))
                                     (setf (aref keys word) (logior (aref keys word) (ash 1 (logand key 31)))))))))
                     (incf voices count)
-                    (js:object "index" index "enabled" (if (gethash index (session-disabled session)) :false t)
+                    (js:object "index" index "objectId" (slot-object-id session channel)
+                               "enabled" (if (gethash index (session-disabled session)) :false t)
                                "voiceCount" count "keys" keys
                                "fields" (map 'vector
                                              (lambda (slot)
@@ -491,7 +560,9 @@
                                                    (let ((value (slot-value channel slot)))
                                                      (typecase value
                                                        (real (display-slot-number value))
-                                                       (symbol (string-downcase (symbol-name value)))
+                                                       (symbol (if (symbol-package value)
+                                                                   (string-downcase (symbol-name value))
+                                                                   :null))
                                                        (t :null)))
                                                    :null))
                                              slots))))
@@ -549,6 +620,7 @@
 (js:export "configure" #'configure)
 (js:export "enterSynth" #'enter-synth)
 (js:export "setChannel" #'set-channel)
+(js:export "channelSlot" #'channel-slot)
 (js:export "channelMutes" #'channel-mutes)
 (js:export "setChannelMutes" #'set-channel-mutes)
 (js:export "noteOn" #'note-on)

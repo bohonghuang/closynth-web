@@ -304,6 +304,19 @@ async function control(request: Exclude<Request, { type: 'addLibraries' }>) {
       engine.setChannel(request.action, request.index);
       capture = !live();
       break;
+    case 'channelSlot': {
+      const { index, objectId, name, action } = request;
+      try {
+        const value = engine.channelSlot(index, objectId, name, action,
+          'source' in request ? request.source : '', 'delta' in request ? request.delta : 0);
+        post({ type: 'channelSlot', sessionId, requestId: id, result: { value } });
+      } catch (error) {
+        post({ type: 'channelSlot', sessionId, requestId: id, result: { error: reason(error) } });
+        return;
+      }
+      if (action !== 'read' && !live()) publish(null, 'keep', true);
+      return;
+    }
     case 'pianoNote':
       if (live() && !state.draining) stagePianoNote(pianoNotes, request.channel, request.note);
       return;

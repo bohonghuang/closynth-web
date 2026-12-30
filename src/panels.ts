@@ -1,10 +1,12 @@
 import { element } from './dom.ts';
 import { blackHalf, blackHeightRatio, fullPiano, pianoKey, pianoKeys, pianoVelocity, pianoWindow } from './piano-keys.ts';
-import type { ChannelAction, ChannelState, KeyWords, PianoNote, Snapshot, TrackState, WaveformFrame, WaveformMode } from './protocol.ts';
+import type { ChannelAction, ChannelState, KeyWords, PianoNote, SlotAction, SlotResult, Snapshot, TrackState, WaveformFrame, WaveformMode } from './protocol.ts';
 import { secondaryAction } from './secondary-action.ts';
+import { SlotEditor } from './slot-editor.ts';
 
 type Actions = {
   channel(action: ChannelAction, index: number): void;
+  slot(index: number, objectId: number, name: string, action: SlotAction): number | undefined;
   step(index: number, delta: -1 | 1, emit: boolean): void;
   jump(index: number, position: number, emit: boolean): void;
   close(index: number): void;
@@ -258,10 +260,12 @@ class ChannelRow {
   private readonly pick: HTMLButtonElement;
   private readonly voices = span('channel-extra');
   private readonly voiceText = textIn(this.voices);
-  private readonly fields: Text[] = [];
+  private readonly fields: { name: string; node: HTMLElement; text: Text }[] = [];
+  private objectId = 0;
+  private busy = false;
   private enabled = true;
 
-  constructor(readonly index: number, actions: Actions) {
+  constructor(readonly index: number, private readonly actions: Actions, private readonly editor: SlotEditor) {
     const label = String(index).padStart(2, '0');
     this.node.id = `channel-${index}`;
     this.node.className = 'channel-line';
@@ -290,16 +294,30 @@ class ChannelRow {
     else this.waveform.canvas.remove();
   }
 
-  setFields(count: number): void {
-    while (this.fields.length > count) this.fields.pop()!.parentElement!.remove();
-    while (this.fields.length < count) {
-      const field = span('channel-extra');
-      this.node.append(field);
-      this.fields.push(textIn(field));
+  setFields(names: readonly string[]): void {
+    let first = 0;
+    while (first < names.length && this.fields[first]?.name === names[first]) first++;
+    while (this.fields.length > first) {
+      const { node } = this.fields.pop()!;
+      this.editor.dismiss(node);
+      node.remove();
+    }
+    for (let i = first; i < names.length; i++) {
+      const name = names[i];
+      const node = span('channel-extra slot-label');
+      const text = textIn(node);
+      this.editor.bind(node, `Channel ${this.index} ${name}`, action =>
+        this.actions.slot(this.index, this.objectId, name, action));
+      this.node.append(node);
+      this.fields.push({ name, node, text });
     }
   }
 
   apply(state: ChannelState, sole: boolean): void {
+    if (this.objectId !== state.objectId) {
+      this.editor.dismiss(this.node);
+      this.objectId = state.objectId;
+    }
     if (this.enabled !== state.enabled) {
       this.enabled = state.enabled;
       this.node.classList.toggle('is-muted', !state.enabled);
@@ -310,14 +328,20 @@ class ChannelRow {
     this.hasVoices = state.voiceCount > 0;
     showText(this.voiceText, String(state.voiceCount));
     for (let i = 0; i < this.fields.length; i++) {
+      const { node, text } = this.fields[i];
       const value = state.fields[i];
-      showText(this.fields[i], value == null ? '' : String(value));
+      if (value == null) this.editor.dismiss(node);
+      showText(text, value == null ? '' : String(value));
+      const tabIndex = value == null || this.busy ? -1 : 0;
+      if (node.tabIndex !== tabIndex) node.tabIndex = tabIndex;
     }
   }
 
   setBusy(busy: boolean): void {
+    this.busy = busy;
     disabled(this.pick, busy);
     this.piano.busy = busy;
+    for (const { node, text } of this.fields) node.tabIndex = !busy && text.data ? 0 : -1;
   }
 }
 
@@ -543,6 +567,7 @@ export class Panels {
   private readonly bpm = element('bpm').firstChild as Text;
   private readonly liveVoices = element('live-voices').firstChild as Text;
   private readonly visualizers = new WeakMap<Element, PianoCanvas | WaveformCanvas>();
+  private readonly slotEditor = new SlotEditor();
   private readonly resize: ResizeObserver;
   private channels: ChannelRow[] = [];
   private readonly channelSlots: ChannelRow[] = [];
@@ -591,6 +616,7 @@ export class Panels {
   }
 
   setVisualizer(piano: boolean, mode: WaveformMode | undefined): void {
+    this.slotEditor.dismiss();
     if (mode !== this.waveform) this.clearWaveforms();
     const layout = piano ? (mode ? 'split' : 'piano') : (mode ? 'waveform' : 'off');
     this.layout = layout;
@@ -666,6 +692,7 @@ export class Panels {
     for (const row of slots) if (!this.visualizers.has(row.piano.canvas)) row.node.hidden = !this.sortLive;
     for (const row of this.channels) {
       row.node.hidden = this.filterLive && (this.sortLive ? row.slot < 0 : !row.hasVoices);
+      if (row.node.hidden) this.slotEditor.dismiss(row.node);
     }
     let visible: readonly ChannelRow[] = this.channels;
     if (this.sortLive) {
@@ -681,7 +708,10 @@ export class Panels {
     for (const { node } of visible) {
       while (cursor && cursor !== node && cursor.hasAttribute('hidden')) cursor = cursor.nextElementSibling;
       if (node === cursor) cursor = cursor.nextElementSibling;
-      else this.channelList.insertBefore(node, cursor);
+      else {
+        this.slotEditor.dismiss(node);
+        this.channelList.insertBefore(node, cursor);
+      }
     }
     const hasVisible = visible.some(row => !row.node.hidden);
     if (this.channelsEmpty.hidden !== hasVisible) this.channelsEmpty.hidden = hasVisible;
@@ -703,7 +733,7 @@ export class Panels {
       this.waveformHeader.hidden = !this.waveform;
       this.channelFields.replaceChildren(span('channel-extra', 'Chn.'), this.pianoHeader, this.waveformHeader,
         span('channel-extra', 'Voices'), ...this.fields.map(field => span('channel-extra', field.charAt(0).toUpperCase() + field.slice(1))));
-      for (const row of this.channels) row.setFields(this.fields.length);
+      for (const row of this.channels) row.setFields(this.fields);
     }
     let changed = this.channelLayoutDirty;
     const batch = this.idleBatch + 1;
@@ -715,8 +745,8 @@ export class Panels {
         const existing = old.get(index);
         old.delete(index);
         if (existing && this.visualizers.has(existing.piano.canvas)) return existing;
-        const row = existing ?? new ChannelRow(index, this.actions);
-        row.setFields(this.fields.length);
+        const row = existing ?? new ChannelRow(index, this.actions, this.slotEditor);
+        row.setFields(this.fields);
         row.setBusy(this.busy);
         row.setVisualizer(this.layout, this.waveform);
         for (const canvas of [row.piano, row.waveform]) {
@@ -733,7 +763,7 @@ export class Panels {
           row.idleBatch = batch;
           row.idlePosition = row.slot;
         }
-        row.apply({ index: row.index, enabled: false, voiceCount: 0, keys: [0, 0, 0, 0], fields: [] }, false);
+        row.apply({ index: row.index, objectId: 0, enabled: false, voiceCount: 0, keys: [0, 0, 0, 0], fields: [] }, false);
         row.waveform.clearWaveform();
         row.setBusy(true);
         for (const canvas of [row.piano.canvas, row.waveform.canvas]) this.resize.unobserve(canvas);
@@ -798,6 +828,7 @@ export class Panels {
   }
 
   resetScroll(): void {
+    this.slotEditor.dismiss();
     this.clearChannelSlots();
     this.idleBatch = 0;
     this.channelLayoutDirty = true;
@@ -809,9 +840,14 @@ export class Panels {
     this.trackScroll.scrollTo(0, 0);
   }
 
+  resolveSlot(requestId: number, result: SlotResult): void {
+    this.slotEditor.resolve(requestId, result);
+  }
+
   setBusy(busy: boolean): void {
     if (this.busy === busy) return;
     this.busy = busy;
+    if (busy) this.slotEditor.dismiss();
     for (const row of this.channels) row.setBusy(busy);
     for (const row of this.tracks) row.setBusy(busy);
   }
