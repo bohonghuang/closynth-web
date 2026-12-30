@@ -3,7 +3,7 @@
 (defstruct settings rate fps subtick speed resampler)
 (defstruct track-view
   track events (position -1) (timer 0) (duration 0) (event-serial 0)
-  (preview -1) rows catalog (width 16))
+  (preview -1) rows catalog array-events-p)
 
 (defun make-event-errors ()
   (make-array 0 :adjustable t :fill-pointer 0))
@@ -14,7 +14,7 @@
 (defstruct session
   player library song settings frame-size storage left right
   frozen-tracks track-views channel-class channel-slots channel-fields
-  (column-chars 16) (disabled (make-hash-table)) (event-errors (make-event-errors)))
+  (disabled (make-hash-table)) (event-errors (make-event-errors)))
 
 (defvar *session* nil)
 (defvar *libraries* (make-hash-table))
@@ -83,10 +83,6 @@
 (defun readable-field-p (value)
   (or (realp value) (and value (symbolp value))))
 
-(defun sub-event-width (event)
-  (1+ (* 5 (count-if (lambda (slot) (numberp (read-slot event slot)))
-                    (slot-names event)))))
-
 (defun vector-label (events)
   (with-output-to-string (out)
     (loop for event across events do
@@ -131,42 +127,31 @@
                   changed t))
     (when changed
       (setf (session-frozen-tracks session)
-            (loop for view across views for index from 0 when view collect index)))
-    changed))
+            (loop for view across views for index from 0 when view collect index)))))
 
 (defun refresh-tracks (session)
-  (let ((structure-changed (refresh-track-views session)))
-    (map-tracks
-     (lambda (track view index)
-       (declare (ignore index))
-       (let* ((events (track-events track))
-              (position (track-position track))
-              (timer (track-timer track))
-              (changed (not (eq events (track-view-events view)))))
-         (when changed
-           (setf (track-view-events view) events
-                 (track-view-catalog view) nil
-                 (track-view-width view)
-                 (loop for event across events
-                       when (vectorp event) maximize
-                         (+ 2 (loop for sub across event sum (sub-event-width sub))) into width
-                       finally (return (max 16 width)))
-                 structure-changed t))
-         (when (or changed (/= position (track-view-position view))
-                   (> timer (track-view-timer view)))
-           (incf (track-view-event-serial view)))
-         (when (or changed (/= position (track-view-position view)))
-           (setf (track-view-position view) position (track-view-preview view) -1
-                 (track-view-duration view) timer))
-         (when (> timer (track-view-timer view))
-           (setf (track-view-duration view) timer))
-         (setf (track-view-timer view) timer)))
-     session)
-    (when structure-changed
-      (setf (session-column-chars session)
-            (loop for view across (session-track-views session) when view
-                    maximize (track-view-width view) into width
-                  finally (return (max 16 width)))))))
+  (refresh-track-views session)
+  (map-tracks
+   (lambda (track view index)
+     (declare (ignore index))
+     (let* ((events (track-events track))
+            (position (track-position track))
+            (timer (track-timer track))
+            (changed (not (eq events (track-view-events view)))))
+       (when changed
+         (setf (track-view-events view) events
+               (track-view-catalog view) nil
+               (track-view-array-events-p view) (some #'arrayp events)))
+       (when (or changed (/= position (track-view-position view))
+                 (> timer (track-view-timer view)))
+         (incf (track-view-event-serial view)))
+       (when (or changed (/= position (track-view-position view)))
+         (setf (track-view-position view) position (track-view-preview view) -1
+               (track-view-duration view) timer))
+       (when (> timer (track-view-timer view))
+         (setf (track-view-duration view) timer))
+       (setf (track-view-timer view) timer)))
+   session))
 
 (defun install-player (session player)
   (let* ((storage (map 'vector (lambda (ear) (audio-source-coerce ear 'f32-pcm-source))
@@ -181,8 +166,7 @@
           (session-track-views session) #()
           (session-channel-class session) nil
           (session-channel-slots session) nil
-          (session-channel-fields session) #()
-          (session-column-chars session) 16)
+          (session-channel-fields session) #())
     (clrhash (session-disabled session))
     (reset-scope)
     (refresh-tracks session)))
@@ -456,6 +440,7 @@
         (setf (track-view-rows view) (js:to-js rows) (track-view-preview view) preview)))
     (js:object "index" index "position" position "total" total
                "eventSerial" (track-view-event-serial view)
+               "arrayEvents" (if (track-view-array-events-p view) t :false)
                "rows" (if (minusp preview) (track-view-catalog view) (track-view-rows view))
                "remaining" (cond ((or (< position 0) (>= position total) (vectorp (aref events position))) 0)
                                  ((plusp duration) (max 0 (min 1 (/ timer duration))))
@@ -506,7 +491,7 @@
                 indices))
          (tracks nil))
     (map-tracks (lambda (track view index) (declare (ignore track)) (push (track-state view index preview) tracks)) session)
-    (js:object "bpm" (player-bpm player) "liveVoices" voices "columnChars" (session-column-chars session)
+    (js:object "bpm" (player-bpm player) "liveVoices" voices
                "channelFields" (session-channel-fields session) "channels" channels
                "voiceCapacity" (loop for channel across channel-vector when channel
                                      sum (array-total-size (channel-voices channel)))

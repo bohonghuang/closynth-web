@@ -352,7 +352,7 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
   .tracks { grid-column: 2; grid-row: 2; }
   .channel-scroll, .track-scroll { flex: 1; min-block-size: 0; }
   .channel-scroll { overflow: auto; }
-  .track-scroll { overflow: auto hidden; }
+  .track-scroll { overflow: auto hidden; container-type: inline-size; }
   .channel-scroll { --visualizer-width: 34.5rem; --visualizer-columns: var(--visualizer-width); }
   .channel-scroll.split-visualizers { --visualizer-columns: repeat(2, calc((var(--visualizer-width) - .4rem) / 2)); }
   .channel-line { --button-size: 32px; grid-template-columns: var(--button-size) var(--visualizer-columns) 2.8rem var(--field-columns,); inline-size: max-content; min-inline-size: 100%; font: .75rem var(--mono); }
@@ -363,10 +363,12 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
   .channel-fields > :first-child { text-align: center; }
   .channel-fields > .channel-extra.visualizer-header { text-align: start; }
   .track-list {
-    display: flex; inline-size: max-content; block-size: 100%; font: .85rem var(--mono);
-    --track-width: max(10.5rem, calc(var(--track-chars, 16) * 1ch + 1.5rem));
+    --track-width: 10.5rem;
+    --track-padding: .45rem;
+    display: flex; inline-size: max-content; block-size: 100%; padding: var(--track-padding); font: .85rem var(--mono);
   }
   .track-card { flex: none; inline-size: var(--track-width); }
+  .track-card.is-wide { inline-size: calc(100cqi - 2 * var(--track-padding)); }
   .track-heading button { min-block-size: 28px; min-inline-size: 28px; }
   .events { flex: 1; block-size: auto; min-block-size: 0; overscroll-behavior-y: contain; }
 
@@ -387,7 +389,7 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
   }
   .channels.is-grid .split-visualizers .channel-list { --grid-visualizer-columns: repeat(2, minmax(0, 1fr)); }
   .channels.is-grid .channel-scroll:not(.show-slots) .channel-extra { display: none; }
-  .tracks.is-grid .track-scroll { overflow: hidden auto; container-type: inline-size; }
+  .tracks.is-grid .track-scroll { overflow: hidden auto; }
   .tracks.is-grid .track-list:not(:empty) {
     /* A table narrower than a full row keeps its natural size on both axes. */
     --natural-width: calc(var(--track-count) * (var(--track-width) + .4rem) + .5rem);
@@ -397,7 +399,9 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
     margin-inline: auto; grid-auto-rows: 1fr;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--track-width)), 1fr));
   }
+  .tracks.is-grid .track-list:has(.is-wide) { inline-size: 100%; }
   .tracks.is-grid .track-scroll:has(.track-card) { align-content: safe center; }
   .tracks.is-grid .track-card { inline-size: auto; justify-content: center; }
+  .tracks.is-grid .track-card.is-wide { grid-column: 1 / -1; }
   .tracks.is-grid .events { flex: none; block-size: calc(2 * var(--event-height)); overflow: hidden; }
 }

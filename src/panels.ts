@@ -386,6 +386,7 @@ class TrackRow {
     this.serial = state.eventSerial;
     if (catalogChanged) {
       this.catalog = state.rows;
+      this.node.classList.toggle('is-wide', state.arrayEvents);
       this.layout();
       this.setBusy(this.busy);
     }
@@ -492,7 +493,6 @@ export class Panels {
   private readonly channelSlots: ChannelRow[] = [];
   private tracks: TrackRow[] = [];
   private fields: readonly string[] = [];
-  private width = 0;
   private waveformWidth = 0;
   private layout: VisualizerLayout = 'piano';
   private waveform?: WaveformMode;
@@ -706,11 +706,6 @@ export class Panels {
     }
     if (snapshot.waveform) this.drawWaveforms(snapshot.waveform);
 
-    const width = Math.max(16, snapshot.columnChars);
-    if (this.width !== width) {
-      this.width = width;
-      this.trackList.style.setProperty('--track-chars', String(width));
-    }
     if (!sameOrder(this.tracks, snapshot.tracks)) {
       this.tracks = reconcile(this.trackList, this.tracks, snapshot.tracks, (index) => {
         const row = new TrackRow(index, this.actions);
@@ -731,13 +726,12 @@ export class Panels {
     this.channels = [];
     this.tracks = [];
     this.fields = [];
-    this.width = this.waveformWidth = 0;
+    this.waveformWidth = 0;
     this.waveformFrame = undefined;
     this.channelList.replaceChildren();
     this.trackList.replaceChildren();
     this.channelFields.replaceChildren();
     this.channelScroll.style.removeProperty('--field-columns');
-    this.trackList.style.removeProperty('--track-chars');
     this.updateChannelVisibility();
     this.tracksEmpty.hidden = false;
     showText(this.bpm, '–');

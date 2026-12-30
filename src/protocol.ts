@@ -55,6 +55,7 @@ export interface TrackState {
   total: number;
   eventSerial: number;
   remaining: number;
+  arrayEvents: boolean;
   rows: string[];
 }
 
@@ -62,7 +63,6 @@ export interface Snapshot {
   bpm: number;
   voiceCapacity: number;
   liveVoices: number;
-  columnChars: number;
   channelFields: string[];
   channels: ChannelState[];
   tracks: TrackState[];
