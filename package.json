@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node tools/build-wasm.mjs && vite",
     "build": "node tools/build-wasm.mjs && tsc --noEmit && vite build",
-    "build:local": "tsc --noEmit && vite build --mode local-lisp",
+    "build:frontend": "tsc --noEmit && vite build --mode local-lisp",
     "preview": "vite preview",
     "check": "tsc --noEmit"
   },

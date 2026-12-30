@@ -6,12 +6,8 @@ import type { Engine } from './protocol.ts';
 
 export function loadProjectLisp(runtime: { exports: Engine; eval(source: string): string }): Engine {
   const previous = Object.entries(runtime.exports);
-  // Clysm eval interprets Lisp. Keep the sample loops in WASM unless explicitly editing DSP.
-  const sources = import.meta.env.VITE_RELOAD_WAVEFORM_DSP === '1'
-    ? [packageSource, scopeSource, waveformsSource, bridgeSource]
-    : [packageSource, bridgeSource];
-  // Bridge exports must be re-registered: static WASM calls need not follow Lisp redefinitions.
-  for (const source of sources) {
+  // Match ASDF's load order. Static WASM calls need not follow Lisp redefinitions.
+  for (const source of [packageSource, scopeSource, waveformsSource, bridgeSource]) {
     const quoted = source.replace(/[\\"]/g, '\\$&');
     const loaded = runtime.eval(`(let ((*package* (find-package :cl-user)))
       (with-input-from-string (source "${quoted}")
