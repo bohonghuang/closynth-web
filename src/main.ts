@@ -703,7 +703,6 @@ record.addEventListener('click', () => {
 });
 recordVideo.addEventListener('change', showVideoOptions);
 let preview: AbortController | undefined;
-previewFrame.addEventListener('click', () => previewDialog.close());
 previewDialog.addEventListener('close', () => {
   preview?.abort();
   previewFrame.hidden = true;
