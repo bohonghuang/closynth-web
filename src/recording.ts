@@ -37,19 +37,35 @@ export function recordingOptions(form: HTMLFormElement, { sampleRate, fps }: Set
   };
 }
 
-async function videoEncoder(format: OutputFormat, { codec, width, height, bitrate }: VideoOptions, fps: number, signal: AbortSignal) {
+function preferredVideoContainer(video: VideoCodec, audio: AudioCodec): 'mp4' | 'webm' | undefined {
+  if (audio === 'aac' && (video === 'avc' || video === 'hevc' || video === 'av1')) return 'mp4';
+  if ((audio === 'opus' || audio === 'vorbis') && (video === 'vp8' || video === 'vp9' || video === 'av1')) return 'webm';
+}
+
+async function videoEncoder(format: OutputFormat | undefined, audio: AudioCodec,
+                            { codec, width, height, bitrate }: VideoOptions, fps: number, signal: AbortSignal) {
   const ordinary: VideoCodec[] = ['avc', 'vp8', 'vp9', 'av1', 'hevc'];
-  const candidates = codec === 'auto' ? ordinary.filter(item => format.getSupportedCodecs().includes(item)) : [codec];
-  for (const hardwareAcceleration of ['prefer-hardware', 'no-preference'] as const) {
-    for (const candidate of candidates) {
-      signal.throwIfAborted();
+  const supported = format?.getSupportedCodecs();
+  let groups: VideoCodec[][];
+  if (codec !== 'auto') groups = [[codec]];
+  else if (supported) groups = [ordinary.filter(item => supported.includes(item))];
+  else {
+    const preferred: VideoCodec[] = [], fallback: VideoCodec[] = [];
+    for (const item of ordinary) (preferredVideoContainer(item, audio) ? preferred : fallback).push(item);
+    groups = [preferred, fallback];
+  }
+  for (const candidates of groups) {
+    for (const hardwareAcceleration of ['prefer-hardware', 'no-preference'] as const) {
       const config = { bitrate, hardwareAcceleration, latencyMode: 'realtime' } as const;
-      if (await canEncodeVideo(candidate, { ...config, width, height, frameRate: fps })) {
-        return { codec: candidate, ...config };
+      for (const candidate of candidates) {
+        signal.throwIfAborted();
+        if (await canEncodeVideo(candidate, { ...config, width, height, frameRate: fps })) {
+          return { codec: candidate, ...config };
+        }
       }
     }
   }
-  throw new Error(`No ${codec === 'auto' ? format.fileExtension : codec} video encoder is available for ${width}×${height} at ${bitrate / 1000} kb/s.`);
+  throw new Error(`No ${codec === 'auto' ? format?.fileExtension ?? 'compatible' : codec} video encoder is available for ${width}×${height} at ${bitrate / 1000} kb/s.`);
 }
 
 export function automaticFormat(video: VideoCodec | undefined, audio: AudioCodec): OutputFormat {
@@ -58,9 +74,10 @@ export function automaticFormat(video: VideoCodec | undefined, audio: AudioCodec
     if (audio === 'flac') return new FlacOutputFormat();
     if (audio === 'opus') return new OggOutputFormat();
     if (audio === 'pcm-s16') return new WavOutputFormat();
+  } else {
+    const container = preferredVideoContainer(video, audio);
+    if (container) return new formats[container]();
   }
-  if (video === 'avc' && audio === 'aac') return new Mp4OutputFormat();
-  if ((video === 'vp8' || video === 'vp9') && audio === 'opus') return new WebMOutputFormat();
   return new MkvOutputFormat();
 }
 
@@ -68,7 +85,7 @@ export async function recordViewport(app: HTMLElement, options: RecordingOptions
                                      next: () => Promise<RecordingFrame>, progress: (percent: number) => void) {
   const { container, duration, sampleRate, fps, audio: audioOptions, video: videoOptions } = options;
   const explicit = container === 'auto' ? undefined : new formats[container]();
-  const encoding = videoOptions && await videoEncoder(explicit ?? new MkvOutputFormat(), videoOptions, fps, signal);
+  const encoding = videoOptions && await videoEncoder(explicit, audioOptions.codec, videoOptions, fps, signal);
   signal.throwIfAborted();
   const format = explicit ?? automaticFormat(encoding?.codec, audioOptions.codec);
   const target = new BufferTarget();
