@@ -41,6 +41,11 @@ export class SlotEditor {
     this.lock.addEventListener('click', () => {
       if (this.value) this.submit(this.value.locked ? { action: 'unlock' } : { action: 'lock', source: this.input.value });
     });
+    this.popup.addEventListener('wheel', event => {
+      if (!this.value?.wheel || event.deltaY === 0 || event.ctrlKey) return;
+      event.preventDefault();
+      this.step(event.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
     this.input.addEventListener('input', () => this.setError(''));
     this.input.addEventListener('focus', () => { this.editing = true; });
     this.input.addEventListener('keydown', event => {

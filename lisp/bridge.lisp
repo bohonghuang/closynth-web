@@ -111,7 +111,12 @@
            (setf locked nil))
           ((not (string= action "read"))
            (let* ((input (read-slot-expression source))
-                  (value (if (string= action "step") (+ input delta) input)))
+                  (value (if (string= action "step")
+                             (etypecase input
+                               (integer (+ input delta))
+                               (float (+ input (* delta (float 1/10 input))))
+                               (boolean (not input)))
+                             input)))
              (setf (slot-value object slot) value)
              (cond (locked (setf (cdr locked) value))
                    ((string= action "lock")
@@ -123,6 +128,7 @@
             (let ((*package* (find-package :closynth-web)))
               (js:object "source" (write-to-string value)
                          "integer" (if (subtypep (c2mop:slot-definition-type definition) 'integer) t :false)
+                         "wheel" (if (typep value '(or integer float boolean)) t :false)
                          "locked" (if locked t :false))))
           :null))))
 

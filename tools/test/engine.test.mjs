@@ -96,7 +96,9 @@ test('channel slot edits keep Lisp precision and restore object locks after song
   }
 
   assert.equal(slot('program').integer, true);
-  assert.deepEqual(slot('program', 'step', '#x10', 1), { source: '17', integer: true, locked: false });
+  assert.deepEqual(slot('program', 'step', '#x10', 1), { source: '17', integer: true, wheel: true, locked: false });
+  assert.ok(Math.abs(Number(slot('tune', 'step', '0.25', 1).source) - 0.35) < 1e-7);
+  assert.ok(Math.abs(Number(slot('tune', 'step', '0.25', -1).source) - 0.15) < 1e-7);
   assert.equal(slot('program', 'step', '17', -1).source, '16');
   assert.equal(slot('program', 'lock', '2').locked, true);
   player.renderInto(pcm, false);

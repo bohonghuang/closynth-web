@@ -75,7 +75,7 @@ export interface Snapshot {
 export type ChannelAction = 'mute' | 'solo' | 'invert';
 export type SlotAction = { action: 'read' | 'unlock' } | { action: 'write' | 'lock'; source: string }
   | { action: 'step'; source: string; delta: -1 | 1 };
-export interface SlotValue { source: string; integer: boolean; locked: boolean }
+export interface SlotValue { source: string; integer: boolean; wheel: boolean; locked: boolean }
 export type SlotResult = { value: SlotValue | null } | { error: string };
 export type Phase = 'STOP' | 'PLAY' | 'PAUSE' | 'SYNTH';
 

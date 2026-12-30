@@ -431,11 +431,10 @@ settings.addEventListener('keydown', event => {
     settingsToggle.focus();
   }
 });
-const logo = element<HTMLButtonElement>('logo');
+const logo = element<HTMLAnchorElement>('logo');
 const backendPanel = element('backend-panel');
 const backendFormats = element('backend-formats');
 let backendLoad: Promise<void> | undefined;
-let pinned = false;
 
 function loadBackendFormats() {
   if (backendLoad) return;
@@ -472,7 +471,6 @@ function loadBackendFormats() {
   });
 }
 
-logo.addEventListener('click', () => { pinned = !backendPanel.matches(':popover-open'); });
 logo.addEventListener('pointerenter', event => {
   if (event.pointerType === 'mouse' && document.activeElement?.id !== 'playlist-pin' &&
       !backendPanel.matches(':popover-open')) backendPanel.showPopover();
@@ -480,15 +478,12 @@ logo.addEventListener('pointerenter', event => {
 for (const node of [logo, backendPanel]) {
   node.addEventListener('pointerleave', event => {
     const next = event.relatedTarget;
-    if (event.pointerType === 'mouse' && !pinned && !backendPanel.contains(next as Node) && !logo.contains(next as Node)
+    if (event.pointerType === 'mouse' && !backendPanel.contains(next as Node) && !logo.contains(next as Node)
         && !backendPanel.contains(document.activeElement)) backendPanel.hidePopover();
   });
 }
 backendPanel.addEventListener('toggle', () => {
-  const open = backendPanel.matches(':popover-open');
-  logo.setAttribute('aria-expanded', String(open));
-  if (open) loadBackendFormats();
-  else pinned = false;
+  if (backendPanel.matches(':popover-open')) loadBackendFormats();
 });
 
 const inlineSettings = element('settings-inline');
