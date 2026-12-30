@@ -16,6 +16,7 @@ const state: State = { phase: 'STOP', ended: false, draining: false, selection: 
 let audioEpoch: AudioEpoch | undefined;
 let recording: { source: RecordingSource; batch: number } | undefined;
 let visualGrid: VisualGrid | undefined;
+let recordingMix: { selection: State['selection']; muted: number[] } | undefined;
 let awaitingAudio = false;
 let lastEpoch = 0;
 let reportedEventErrors = 0;
@@ -193,6 +194,8 @@ async function control(request: Exclude<Request, { type: 'addLibraries' }>) {
       releasePiano();
       detach();
       recording = undefined;
+      // Later targets in a batch must still compare against the pre-export player.
+      const mix = recordingMix ??= { selection: state.selection, muted: state.selection ? engine.channelMutes() : [] };
       state.phase = state.selection ? 'PAUSE' : 'STOP';
       audio = 'detach';
       if (state.selection?.library === request.library && state.selection.song === request.song) {
@@ -202,6 +205,9 @@ async function control(request: Exclude<Request, { type: 'addLibraries' }>) {
         state.selection = { library: request.library, song };
         frameSize = size;
         publishEventErrors(true);
+      }
+      if (mix.muted.length && mix.selection?.library === state.selection.library && mix.selection.song === state.selection.song) {
+        engine.setChannelMutes(mix.muted);
       }
       state.phase = 'PLAY';
       state.ended = false;
@@ -224,6 +230,7 @@ async function control(request: Exclude<Request, { type: 'addLibraries' }>) {
       return;
     }
     case 'recordStop':
+      recordingMix = undefined;
       if (recording) {
         state.ended = recording.source.done;
         state.phase = state.ended ? 'STOP' : 'PAUSE';

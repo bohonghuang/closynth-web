@@ -384,6 +384,16 @@
             (t (error "Unknown channel action ~A" action)))))
   nil)
 
+(defun channel-mutes ()
+  (js:to-js (coerce (alexandria:hash-table-keys (session-disabled *session*)) 'vector)))
+
+(defun set-channel-mutes (indices)
+  (let ((disabled (session-disabled *session*)))
+    (clrhash disabled)
+    (dotimes (i (js:get indices "length"))
+      (setf (gethash (js:get indices i) disabled) t)))
+  nil)
+
 (defun emit-track-event (session events position)
   (let* ((player (session-player session)) (event (aref events position)))
     (with-live-settings (session)
@@ -545,6 +555,8 @@
 (js:export "configure" #'configure)
 (js:export "enterSynth" #'enter-synth)
 (js:export "setChannel" #'set-channel)
+(js:export "channelMutes" #'channel-mutes)
+(js:export "setChannelMutes" #'set-channel-mutes)
 (js:export "noteOn" #'note-on)
 (js:export "noteOff" #'note-off)
 (js:export "stepTrack" #'step-track)

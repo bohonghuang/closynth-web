@@ -94,6 +94,8 @@ export interface Engine {
   configure(settings: Settings): number;
   enterSynth(): void;
   setChannel(action: ChannelAction, index: number): void;
+  channelMutes(): number[];
+  setChannelMutes(indices: number[]): void;
   noteOn(channel: number, key: number, velocity: number): boolean;
   noteOff(channel: number, key: number): void;
   stepTrack(index: number, delta: -1 | 1, emit: boolean): void;
