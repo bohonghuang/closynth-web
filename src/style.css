@@ -209,7 +209,8 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
   position: fixed; inset-block-start: 0; inset-inline-end: 0;
   inline-size: max-content; flex-wrap: nowrap; visibility: hidden;
 }
-.visualizer-choices { display: flex; align-items: center; gap: .65rem; }
+.visualizer-choices { display: flex; align-items: center; gap: var(--page-gap); }
+.visualizer-choices input[type="checkbox"] { margin-block: 0; }
 .setting-label { font-size: .82rem; color: var(--dim); }
 .numeric, .setting-select { display: inline-flex; align-items: center; gap: .25rem; }
 .numeric label, .setting-select { font-size: .82rem; color: var(--dim); }
