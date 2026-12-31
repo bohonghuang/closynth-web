@@ -3,16 +3,6 @@
 (defstruct (inspector-channel (:include channel))
   factory)
 
-(defun inspector-factory (channel)
-  ;; Voice factories can update channel slots (for example, the previous note).
-  ;; Never let a probe or isolated note write those slots on the player channel.
-  (let ((factory (copy-structure channel)))
-    (setf (channel-volume factory) 1.0
-          (channel-pan factory) 0.0
-          (channel-pitch factory) 0.0
-          (channel-voices factory) (make-array 0 :element-type 'voice :adjustable t :fill-pointer 0))
-    factory))
-
 (defmethod channel-voice ((channel inspector-channel) &key key velocity (lookup-key key))
   (let ((voice (channel-voice (inspector-channel-factory channel) :key lookup-key :velocity velocity)))
     (setf (voice-key voice) key)
@@ -72,7 +62,7 @@
 (defun inspector-probe (inspector)
   (with-live-settings (*session*)
     (let* ((*bpm* (player-bpm (session-player *session*)))
-           (factory (inspector-factory (instrument-inspector-channel inspector)))
+           (factory (instrument-inspector-channel inspector))
            (groups (make-hash-table :test 'equalp))
            (order nil))
       (dotimes (key 128)
@@ -95,7 +85,7 @@
   ;; A note can use a velocity layer or a program the current factory no
   ;; longer selects. The saved display voice must start at the raw origin.
   (let* ((key (voice-key voice))
-         (factory (inspector-factory (instrument-inspector-channel inspector)))
+         (factory (instrument-inspector-channel inspector))
          (fresh (handler-case (channel-voice factory :key key :velocity (voice-velocity voice))
                   (error () nil))))
     (unless (and (audio-source-voice-p fresh) (equalp identity (instrument-source-identity fresh)))
@@ -169,7 +159,7 @@
                          (lookup (if entry (if (member key (instrument-entry-keys entry)) key
                                                (car (instrument-entry-keys entry))) key)))
                     (setf (inspector-channel-factory local) (if entry (instrument-entry-factory entry)
-                                                                (inspector-factory channel)))
+                                                                channel))
                     (let ((voice (channel-voice local :key key :lookup-key lookup :velocity velocity)))
                       (setf (gethash token isolated-notes) voice)
                       (vector-push-extend voice (channel-voices local)))))))

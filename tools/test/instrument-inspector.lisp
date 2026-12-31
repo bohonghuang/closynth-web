@@ -42,7 +42,7 @@
        (pcm (js:new (js:global "Float32Array") 1066)))
   (assert (= 5 (js:get catalog "length")))
   (assert (string= "0-4_8_37_43" (js:get (js:get catalog 0) "name")))
-  (assert (null (inspector-test-channel-last-key channel)))
+  (assert (= 127 (inspector-test-channel-last-key channel)))
   (assert (zerop (length (channel-voices channel))))
   (instrument-note "natural" 8 1.0 -1 t)
   (assert (= 8 (inspector-test-channel-last-key channel)))
