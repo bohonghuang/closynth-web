@@ -437,6 +437,6 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
     margin-inline: auto; grid-auto-rows: 1fr;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--track-width)), 1fr));
   }
-  .tracks.is-grid .track-card { inline-size: auto; }
+  .tracks.is-grid .track-card { inline-size: auto; padding-block-end: .15rem; }
   .tracks.is-grid .events { flex: 1 0 auto; block-size: calc(2 * var(--event-height)); overflow: clip; }
 }
