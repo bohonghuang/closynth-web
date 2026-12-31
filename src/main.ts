@@ -1,9 +1,10 @@
+import { setAppLayout } from './app-layout.ts';
 import { AudioDevice } from './audio-device.ts';
 import { element } from './dom.ts';
 import { InstrumentInspector } from './instrument-inspector.ts';
 import { stagePianoNote, type PendingPianoNotes } from './piano-input.ts';
 import { Panels } from './panels.ts';
-import { desktop, Playlist } from './playlist.ts';
+import { Playlist } from './playlist.ts';
 import { activeWaveform, defaults, instrumentRate, reason, type BackendFormat, type Command, type PlaylistCommand,
   type Request, type Snapshot, type State, type TrackState, type WorkerMessage } from './protocol.ts';
 import { SettingsControls } from './settings.ts';
@@ -37,6 +38,10 @@ const alert = element('error');
 const phase = element('phase');
 const play = element<HTMLButtonElement>('play');
 const app = element('app');
+setAppLayout(app);
+window.addEventListener('resize', () => {
+  if (!app.hasAttribute('drawable')) setAppLayout(app);
+});
 const record = element<HTMLButtonElement>('record');
 const recordDialog = element<HTMLDialogElement>('record-dialog');
 const recordForm = element<HTMLFormElement>('record-form');
@@ -163,7 +168,7 @@ const inspector = new InstrumentInspector({
 
 const panels = new Panels({ channel: (action, index) => send({ type: 'setChannel', action, index }),
   inspect: (index, objectId) => {
-    if (!desktop.matches || pending || recording) return false;
+    if (app.dataset.layout !== 'desktop' || pending || recording) return false;
     inspector.open(index, objectId);
     return true;
   },
@@ -567,7 +572,7 @@ const settingsGroups = Array.from(settings.children) as HTMLElement[];
 const fixedControls = [element('playlist-toggle'), topline.querySelector('h1')!, topline.querySelector('.transport')!];
 
 function layoutSettings() {
-  const wide = desktop.matches;
+  const wide = app.dataset.layout === 'desktop';
 
   let inlineCount = 0;
   let fits = false;
@@ -600,7 +605,7 @@ function layoutSettings() {
 
 const settingsResize = new ResizeObserver(layoutSettings);
 for (const node of [topline, ...fixedControls, ...settingsGroups]) settingsResize.observe(node);
-desktop.addEventListener('change', () => { showSettings(false); layoutSettings(); });
+app.addEventListener('layoutchange', () => { showSettings(false); layoutSettings(); });
 layoutSettings();
 
 function showUrlError(message: string) {
@@ -711,6 +716,7 @@ async function startRecording() {
     const { signal } = job.controller;
     panels.releasePianos();
     detachAudio();
+    controls.setActualFps(options.fps);
     showError('');
     recordOptions.hidden = recordActions.hidden = true;
     recordProgress.hidden = recordStatus.hidden = false;
@@ -749,6 +755,7 @@ async function startRecording() {
   } finally {
     if (recording) {
       recording = undefined;
+      controls.setActualFps(0);
       if (worker) {
         const id = ++requestId;
         pending = { id, type: 'recordStop' };
@@ -768,7 +775,7 @@ function showVideoOptions() {
 }
 
 record.addEventListener('click', () => {
-  setRecordingLayout(desktop.matches);
+  setRecordingLayout(app.dataset.layout === 'desktop');
   recordVideo.disabled = !supportsVideoExport();
   recordVideo.checked = !recordVideo.disabled;
   element('record-video-help').hidden = !recordVideo.disabled;

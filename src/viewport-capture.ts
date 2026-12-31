@@ -1,3 +1,5 @@
+import { setAppLayout } from './app-layout.ts';
+
 interface MoveParent {
   moveBefore(node: Element, reference: Element | null): void;
 }
@@ -28,13 +30,14 @@ export function viewportCapture(app: HTMLElement, width: number, height: number,
   app.before(canvas);
   canvas.moveBefore(app, null);
   app.setAttribute('drawable', '');
-  app.style.width = `${width * 96 / dpi}px`;
-  app.style.height = `${height * 96 / dpi}px`;
+  app.style.setProperty('--app-width', `${width * 96 / dpi}px`);
+  app.style.setProperty('--app-height', `${height * 96 / dpi}px`);
+  setAppLayout(app, width, height);
   const children = app.getElementsByTagName('canvas');
   function drawCanvases() {
     // Chromium can omit nested canvas content from drawElementImage (crbug.com/576333009).
     // Composite the original canvas surfaces directly, respecting scrollport clipping.
-    const bounds = canvas.getBoundingClientRect();
+    const bounds = app.getBoundingClientRect();
     ctx.save();
     ctx.scale(width / bounds.width, height / bounds.height);
     ctx.translate(-bounds.left, -bounds.top);
@@ -58,10 +61,11 @@ export function viewportCapture(app: HTMLElement, width: number, height: number,
   }
   function close() {
     app.removeAttribute('drawable');
-    app.style.removeProperty('width');
-    app.style.removeProperty('height');
+    app.style.removeProperty('--app-width');
+    app.style.removeProperty('--app-height');
     parent.moveBefore(app, canvas);
     canvas.remove();
+    setAppLayout(app);
   }
   return {
     canvas,

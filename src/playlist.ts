@@ -1,9 +1,6 @@
 import { element } from './dom.ts';
 import type { LibraryInfo, PlaylistCommand, PlaylistUpdate, Selection, SongInfo } from './protocol.ts';
 
-export const desktop = matchMedia('not ((width < 768px) and (aspect-ratio < 1))');
-const playlistPinFits = matchMedia('(min-width: 1200px) and (min-height: 560px)');
-
 const svgNamespace = 'http://www.w3.org/2000/svg';
 
 function icon(path: string) {
@@ -109,7 +106,7 @@ export class Playlist {
   private pinned = true;
   private savedScroll = 0;
 
-  private get docked(): boolean { return playlistPinFits.matches && this.pinned; }
+  private get docked(): boolean { return this.app.classList.contains('playlist-can-pin') && this.pinned; }
 
   constructor(private readonly edit: (command: Edit) => void, private readonly selectionChanged: () => void) {
     this.toggle.addEventListener('click', () => {
@@ -119,7 +116,7 @@ export class Playlist {
         this.opened = true;
         this.updateDrawer();
         this.scroll.scrollTop = this.savedScroll;
-        if (!desktop.matches || playlistPinFits.matches) this.closeButton.focus();
+        if (this.app.dataset.layout !== 'desktop' || this.app.classList.contains('playlist-can-pin')) this.closeButton.focus();
       }
     });
     this.pin.addEventListener('click', () => {
@@ -151,8 +148,7 @@ export class Playlist {
         if (focusInPlaylist || document.activeElement === this.toggle) this.pin.focus();
       } else if (focusInPlaylist) this.toggle.focus();
     };
-    desktop.addEventListener('change', resizeDrawer);
-    playlistPinFits.addEventListener('change', resizeDrawer);
+    this.app.addEventListener('layoutchange', resizeDrawer);
     this.search.addEventListener('input', () => {
       this.filter();
       this.savedScroll = this.scroll.scrollTop = 0;
@@ -405,7 +401,6 @@ export class Playlist {
   }
 
   private updateDrawer(): void {
-    this.app.classList.toggle('playlist-can-pin', playlistPinFits.matches);
     this.app.classList.toggle('playlist-docked', this.docked);
     this.panel.classList.toggle('is-open', this.opened);
     this.panel.inert = !this.docked && !this.opened;
