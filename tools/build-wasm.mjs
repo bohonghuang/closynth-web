@@ -32,7 +32,7 @@ function run(command, args) {
 
 run(clysmBin, [
   'build', '--load', 'tools/clysm-setup.lisp', '--asd', './closynth-web.asd',
-  '--system', 'closynth-web', ...(release ? ['--shake'] : []), '-o', wasm,
+  '--system', 'closynth-web', '-o', wasm,
 ]);
 if (release) {
   // Clysm's OPTIMIZE proclamations only affect SAFETY; optimize the linked module instead.

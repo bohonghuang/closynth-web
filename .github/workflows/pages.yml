@@ -15,7 +15,7 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -87,8 +87,6 @@ jobs:
         env:
           CLOSYNTH_RELEASE: '1'
           CLYSM_WASM_OPT_BIN: ${{ runner.temp }}/binaryen/bin/wasm-opt
-          # Clysm's shaker and heap preinitializer exceed Node's default heap.
-          NODE_OPTIONS: --max-old-space-size=10240
         run: |
           npm ci
           npm run build
