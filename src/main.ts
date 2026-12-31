@@ -160,7 +160,11 @@ const inspector = new InstrumentInspector({
 });
 
 const panels = new Panels({ channel: (action, index) => send({ type: 'setChannel', action, index }),
-  inspect: (index, objectId) => { if (!pending && !recording) inspector.open(index, objectId); },
+  inspect: (index, objectId) => {
+    if (!desktop.matches || pending || recording) return false;
+    inspector.open(index, objectId);
+    return true;
+  },
   slot: (index, objectId, name, action) => {
     if (pending || recording || !worker) return;
     const id = ++requestId;
