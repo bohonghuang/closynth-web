@@ -15,7 +15,7 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     permissions:
       contents: read
     steps:
@@ -71,8 +71,17 @@ jobs:
           npm install --global --prefix "$RUNNER_TEMP/clysm" "$RUNNER_TEMP"/clysm-*.tgz
           echo "$RUNNER_TEMP/clysm/bin" >> "$GITHUB_PATH"
 
-      - name: Install the WASM optimizer
-        run: npm install --global --prefix "$RUNNER_TEMP/binaryen" binaryen@134.0.0
+      - name: Install the native WASM optimizer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=version_134.a
+          archive="binaryen-$tag-x86_64-linux.tar.gz"
+          gh release download "$tag" --repo WebAssembly/binaryen \
+            --pattern "$archive" --dir "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/binaryen"
+          tar -xf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/binaryen" --strip-components=1
+          "$RUNNER_TEMP/binaryen/bin/wasm-opt" --version
 
       - name: Build the player
         env:

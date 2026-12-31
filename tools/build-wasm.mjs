@@ -36,6 +36,7 @@ run(clysmBin, [
 ]);
 if (release) {
   // Clysm's OPTIMIZE proclamations only affect SAFETY; optimize the linked module instead.
+  console.log('Optimizing the linked WASM with Binaryen -O3');
   run(process.execPath, [join(clysm, 'tools/wasm-opt.mjs'), '--wasm-opt=-O3', wasm]);
   stripWasmDebug(wasm);
 }
