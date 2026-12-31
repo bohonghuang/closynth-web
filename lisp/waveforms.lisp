@@ -120,17 +120,20 @@
 
 (defvar *preview-depth* nil)
 (defvar *preview-fetch-buffers* (make-array 0 :adjustable t :fill-pointer 0))
-(defvar *preview-constructors* (make-hash-table :test 'eq))
 (defvar *preview-left* (sample-buffer 0))
 (defvar *preview-right* (sample-buffer 0))
 
+(defmacro resampler-constructor-case (type)
+  ;; Keep the default constructors also used by the CLI's reflective override.
+  `(ecase ,type
+     ,@(loop for class in (cons (find-class 'resampler) (closynth-cli::resampler-classes))
+             for name = (class-name class)
+             for constructor = (find-symbol (concatenate 'string "MAKE-" (symbol-name name))
+                                            (symbol-package name))
+             when (and constructor (fboundp constructor)) collect `(,name (symbol-function ',constructor)))))
+
 (defun preview-resampler (live depth)
-  (let* ((type (type-of live))
-         (constructor
-           (or (gethash type *preview-constructors*)
-               (setf (gethash type *preview-constructors*)
-                     (symbol-function (find-symbol (concatenate 'string "MAKE-" (symbol-name type))
-                                                   (symbol-package type)))))))
+  (let ((constructor (resampler-constructor-case (type-of live))))
     (when (= depth (length *preview-fetch-buffers*))
       (vector-push-extend (sample-buffer (length (resampler-fetch-buffer live))) *preview-fetch-buffers*))
     ;; Fresh filter state, but reuse the large fetch buffer at each nesting depth.

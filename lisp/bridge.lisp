@@ -280,14 +280,19 @@
 (defun find-library (id)
   (or (gethash id *libraries*) (error "Music library no longer exists")))
 
+(defmacro backend-constructor-case (backend)
+  ;; Resolve the loaded backend factories before linking so the shaker sees each reference.
+  `(case ,backend
+     ,@(loop for key in (remove-duplicates (mapcar #'cdr closynth-cli.backends:+backend-extensions+))
+             for package = (find-package (format nil "CLOSYNTH.~A" key))
+             for factory = (and package (find-symbol (format nil "~A-PLAYER-CONSTRUCTOR" key) package))
+             when (and factory (fboundp factory)) collect `(,key (symbol-function ',factory)))))
+
 (defun load-library (backend file files)
-  (let* ((name (js:get file "name"))
-         (package (find-package (format nil "CLOSYNTH.~A" backend)))
-         (symbol (and package (find-symbol (format nil "~A-PLAYER-CONSTRUCTOR" backend) package))))
-    ;; MAKE-PLAYER calls this factory and immediately invokes its closure.
+  (let ((name (js:get file "name"))
+        (factory (or (backend-constructor-case backend) (error "Backend ~A is unavailable" backend))))
     ;; Load independently so libraries without a usable default song can be added.
-    (unless (and symbol (fboundp symbol)) (error "Backend ~A is unavailable" backend))
-    (multiple-value-bind (constructor discovered) (funcall symbol (file-octets file))
+    (multiple-value-bind (constructor discovered) (funcall factory (file-octets file))
       (let ((library (make-library :name name :constructor constructor)))
         (setf (library-songs library)
               (if files
@@ -596,19 +601,12 @@
       (if (and (not synth) (not keep-alive) (player-end-p player)) t :false))))
 
 (defun backend-formats ()
-  (let ((groups (make-hash-table :test 'equal))
-        (prefix "CLOSYNTH."))
-    (dolist (package (list-all-packages))
-      (let ((name (package-name package)))
-        (when (alexandria:starts-with-subseq prefix name)
-          (let* ((suffix (subseq name (length prefix)))
-                 (backend (intern suffix :keyword))
-                 (entries (remove-if-not (lambda (entry) (eq (cdr entry) backend))
-                                         closynth-cli.backends:+backend-extensions+)))
-            (when entries
-              (let ((group (subseq suffix 0 (position #\. suffix))))
-                (dolist (entry entries)
-                  (pushnew (car entry) (gethash group groups) :test #'string=))))))))
+  (let ((groups (make-hash-table :test 'equal)))
+    (loop for (extension . backend) in closynth-cli.backends:+backend-extensions+
+          when (backend-constructor-case backend)
+            do (let* ((name (symbol-name backend))
+                      (group (subseq name 0 (position #\. name))))
+                 (pushnew extension (gethash group groups) :test #'string=)))
     (map 'vector (lambda (group)
                    (js:object "name" group "extensions" (coerce (sort (gethash group groups) #'string<) 'vector)))
          (sort (alexandria:hash-table-keys groups) #'string<))))
