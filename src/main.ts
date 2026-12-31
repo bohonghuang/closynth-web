@@ -725,7 +725,7 @@ async function startRecording() {
       recordStatus.textContent = targets.length === 1 ? name : `${index + 1}/${targets.length} · ${name}`;
       job.startId = ++requestId;
       send({ type: 'recordStart', ...selection, video: !!options.video, duration: options.duration,
-        fillDuration: options.fadeSeconds > 0 }, job.startId);
+        fillDuration: options.fadeOutSeconds > 0 }, job.startId);
       const { blob, extension } = await recordViewport(app, options, signal, async () => {
         const frame = job.frame = { id: ++requestId, ...Promise.withResolvers<RecordingFrame>() };
         send({ type: 'recordFrame' }, frame.id);

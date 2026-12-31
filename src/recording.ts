@@ -10,7 +10,8 @@ const formats = { mkv: MkvOutputFormat, mp4: Mp4OutputFormat, webm: WebMOutputFo
 interface RecordingOptions {
   container: keyof typeof formats | 'auto';
   duration: number;
-  fadeSeconds: number;
+  fadeInSeconds: number;
+  fadeOutSeconds: number;
   sampleRate: number;
   fps: number;
   audio: { codec: AudioCodec; bitrate: number };
@@ -32,7 +33,8 @@ export function recordingOptions(form: HTMLFormElement, { sampleRate, fps }: Set
   if (duration < 1) throw new Error('Enter a duration of at least one second.');
   return {
     container: fields.get('container') as RecordingOptions['container'], duration, sampleRate, fps,
-    fadeSeconds: Math.min(duration, Number(fields.get('fadeSeconds'))),
+    fadeInSeconds: Math.min(duration, Number(fields.get('fadeInSeconds'))),
+    fadeOutSeconds: Math.min(duration, Number(fields.get('fadeOutSeconds'))),
     audio: { codec: fields.get('audioCodec') as AudioCodec, bitrate: Number(fields.get('audioBitrate')) * 1000 },
     video: video ? { codec: fields.get('videoCodec') as VideoOptions['codec'], bitrate: Number(fields.get('videoBitrate')) * 1000,
       width: Number(fields.get('width')), height: Number(fields.get('height')), dpi: Number(fields.get('dpi')) } : undefined,
@@ -85,7 +87,7 @@ export function automaticFormat(video: VideoCodec | undefined, audio: AudioCodec
 
 export async function recordViewport(app: HTMLElement, options: RecordingOptions, signal: AbortSignal,
                                      next: () => Promise<RecordingFrame>, progress: (percent: number) => void) {
-  const { container, duration, fadeSeconds, sampleRate, fps, audio: audioOptions, video: videoOptions } = options;
+  const { container, duration, fadeInSeconds, fadeOutSeconds, sampleRate, fps, audio: audioOptions, video: videoOptions } = options;
   const explicit = container === 'auto' ? undefined : new formats[container]();
   const encoding = videoOptions && await videoEncoder(explicit, audioOptions.codec, videoOptions, fps, signal);
   signal.throwIfAborted();
@@ -104,9 +106,11 @@ export async function recordViewport(app: HTMLElement, options: RecordingOptions
     if (video) output.addVideoTrack(video);
     await output.start();
     const limit = duration * sampleRate;
-    const fadeStart = limit - fadeSeconds * sampleRate;
+    const fadeInEnd = fadeInSeconds * sampleRate;
+    const fadeOutStart = limit - fadeOutSeconds * sampleRate;
     const last = limit - 1;
-    const fadeGain = (position: number) => (last - position) / (last - fadeStart);
+    const fadeInGain = (position: number) => position / fadeInEnd;
+    const fadeOutGain = (position: number) => (last - position) / (last - fadeOutStart);
     for (;;) {
       signal.throwIfAborted();
       const { start, pcm, done } = await next();
@@ -116,10 +120,16 @@ export async function recordViewport(app: HTMLElement, options: RecordingOptions
       const timestamp = start / sampleRate;
       const sampleCount = pcm.length / 2;
       const end = start + sampleCount;
-      if (fadeSeconds && end > fadeStart) {
-        for (let position = Math.max(start, fadeStart + 1); position < end; position++) {
+      for (let position = start; position < Math.min(end, fadeInEnd); position++) {
+        const i = (position - start) * 2;
+        const gain = fadeInGain(position);
+        pcm[i] *= gain;
+        pcm[i + 1] *= gain;
+      }
+      if (fadeOutSeconds && end > fadeOutStart) {
+        for (let position = Math.max(start, fadeOutStart + 1); position < end; position++) {
           const i = (position - start) * 2;
-          const gain = fadeGain(position);
+          const gain = fadeOutGain(position);
           pcm[i] *= gain;
           pcm[i + 1] *= gain;
         }
@@ -127,13 +137,13 @@ export async function recordViewport(app: HTMLElement, options: RecordingOptions
       const sample = new AudioSample({ data: pcm, format: 'f32', sampleRate, numberOfChannels: 2, timestamp });
       try {
         if (capture && video) {
-          let blackout = 0;
-          if (fadeSeconds) {
+          let gain = start < fadeInEnd ? fadeInGain(start) : 1;
+          if (fadeOutSeconds) {
             // The last picture is held until the end; land on black without adding a frame.
-            if (end === limit) blackout = 1;
-            else if (start > fadeStart) blackout = 1 - fadeGain(start);
+            if (end === limit) gain = 0;
+            else if (start > fadeOutStart) gain *= fadeOutGain(start);
           }
-          await capture.paint(signal, blackout);
+          await capture.paint(signal, 1 - gain);
           await Promise.all([audio.add(sample), video.add(timestamp, sampleCount / sampleRate)]);
         } else await audio.add(sample);
       } finally { sample.close(); }

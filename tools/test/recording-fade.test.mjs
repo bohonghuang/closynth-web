@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { recordViewport } from '../../src/recording.ts';
 
-for (const fadeSeconds of [0, 1, 2]) {
-  test(`WAV keeps the requested duration and applies a ${fadeSeconds}s export fade`, async () => {
+for (const [fadeInSeconds, fadeOutSeconds] of [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [2, 2]]) {
+  test(`WAV keeps the requested duration with ${fadeInSeconds}s fade in and ${fadeOutSeconds}s fade out`, async () => {
     const sampleRate = 8000;
     const limit = sampleRate * 2;
     let position = 0;
     const { blob, extension } = await recordViewport(null, {
-      container: 'auto', duration: 2, fadeSeconds, sampleRate, fps: 60,
+      container: 'auto', duration: 2, fadeInSeconds, fadeOutSeconds, sampleRate, fps: 60,
       audio: { codec: 'pcm-s16', bitrate: 128000 },
     }, new AbortController().signal, async () => {
       const start = position;
@@ -25,9 +25,10 @@ for (const fadeSeconds of [0, 1, 2]) {
       offset += 8 + length + (length % 2);
     }
     assert.equal(wav.readUInt32LE(offset + 4), limit * 4);
-    const fadeStart = limit - fadeSeconds * sampleRate;
     for (let frame = 0; frame < limit; frame++) {
-      const gain = frame <= fadeStart ? 1 : (limit - 1 - frame) / (limit - 1 - fadeStart);
+      const gainIn = fadeInSeconds ? Math.min(1, frame / (fadeInSeconds * sampleRate)) : 1;
+      const gainOut = fadeOutSeconds ? Math.min(1, (limit - 1 - frame) / (fadeOutSeconds * sampleRate - 1)) : 1;
+      const gain = gainIn * gainOut;
       const left = wav.readInt16LE(offset + 8 + frame * 4);
       const right = wav.readInt16LE(offset + 10 + frame * 4);
       assert.ok(Math.abs(left - gain * 16384) <= 1 && Math.abs(right + gain * 8192) <= 1,

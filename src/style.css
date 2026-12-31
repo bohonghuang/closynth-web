@@ -129,14 +129,16 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
 #record-preview { flex: 1; min-block-size: 2.35rem; }
 .record-encoder select, .record-container select { flex: 1; }
 .record-encoder select { min-inline-size: 7.5rem; }
-.record-types { gap: .75rem; }
+.record-row:has(> .record-timing) { font-size: .9em; }
+.record-types { gap: .5rem; }
 .record-types label, .record-fade label { display: flex; align-items: center; gap: .25rem; white-space: nowrap; }
 .record-types input, #record-fade { min-block-size: 0; margin-inline: 0; }
-.record-timing { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; }
-.record-duration { gap: .5rem; }
-.record-timing .record-pair { gap: .25rem; }
-.record-timing .numeric-field { inline-size: 1.65rem; }
-#record-options #record-fade-options { padding: 0; border: 0; }
+.record-timing { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .55rem; }
+.record-duration { gap: .4rem; }
+.record-timing .record-pair { gap: .2rem; }
+.record-timing .numeric-field { inline-size: 1.4rem; }
+.record-fade:has(#record-fade-options[hidden]) .record-fade-in { display: none; }
+#record-options #record-fade-options { display: flex; gap: .4rem; padding: 0; border: 0; }
 #record-options .numeric-field { appearance: textfield; min-block-size: 2.35rem; }
 #record-options .numeric-field::-webkit-inner-spin-button, #record-options .numeric-field::-webkit-outer-spin-button { appearance: none; margin: 0; }
 #record-options .steppers button { min-inline-size: 1.45rem; }
@@ -152,10 +154,11 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
 @media (max-width: 35rem) {
   #record-options { font-size: .85rem; padding-inline: .55rem; }
   .record-row, .record-pair, .record-resolution, .record-encoder { gap: .35rem; }
+  .record-row:has(> .record-timing) { font-size: inherit; }
   .record-types { gap: .45rem; }
-  .record-timing { gap: .35rem .75rem; }
+  .record-timing { display: contents; }
   .record-timing .record-pair { gap: .15rem; }
-  .record-timing .numeric-field { inline-size: 1.4rem; }
+  .record-timing .record-fade { margin-inline-start: auto; }
   .record-encoder select { min-inline-size: 6rem; }
   #record-options .steppers button { min-inline-size: 1.3rem; }
   .record-resolution .numeric-field, #record-dpi { inline-size: 2.65rem; }

@@ -230,13 +230,14 @@
             <div class="record-timing">
               <div class="record-duration" role="group" aria-label="Duration limit">
                 <div class="record-pair"><input class="numeric-field" name="hours" type="number" min="0" max="99" value="0" required aria-label="Hours"><span aria-hidden="true">h</span></div>
-                <div class="record-pair"><input class="numeric-field" name="minutes" type="number" min="0" max="59" value="1" required aria-label="Minutes"><span aria-hidden="true">m</span></div>
+                <div class="record-pair"><input class="numeric-field" name="minutes" type="number" min="0" max="59" value="3" required aria-label="Minutes"><span aria-hidden="true">m</span></div>
                 <div class="record-pair"><input class="numeric-field" name="seconds" type="number" min="0" max="59" value="0" required aria-label="Seconds"><span aria-hidden="true">s</span></div>
               </div>
               <div class="record-fade record-pair">
-                <label><input id="record-fade" type="checkbox"> Fade out</label>
-                <fieldset id="record-fade-options" hidden disabled aria-label="Fade out duration">
-                  <div class="record-pair"><input class="numeric-field" name="fadeSeconds" type="number" min="1" max="359999" value="5" required aria-label="Fade out seconds"><span aria-hidden="true">s</span></div>
+                <label><input id="record-fade" type="checkbox" checked aria-label="Enable fades"> Fade<span class="record-fade-in" aria-hidden="true">in</span></label>
+                <fieldset id="record-fade-options" aria-label="Fade durations">
+                  <div class="record-pair"><input class="numeric-field" name="fadeInSeconds" type="number" min="0" max="359999" value="0" required aria-label="Fade in seconds"><span aria-hidden="true">s</span></div>
+                  <div class="record-pair"><span aria-hidden="true">out</span><input class="numeric-field" name="fadeOutSeconds" type="number" min="0" max="359999" value="3" required aria-label="Fade out seconds"><span aria-hidden="true">s</span></div>
                 </fieldset>
               </div>
             </div>
@@ -247,7 +248,7 @@
             <legend>Video</legend>
             <div class="record-row">
               <label class="record-encoder">Encoder <select name="videoCodec"><option value="auto">Auto</option><option value="avc">H.264</option><option value="vp8">VP8</option><option value="vp9">VP9</option><option value="av1">AV1</option><option value="hevc">HEVC</option></select></label>
-              <div class="record-pair"><label for="video-bitrate">Bitrate (kb/s)</label><input id="video-bitrate" class="numeric-field" name="videoBitrate" type="number" min="1" max="1000000" value="5000" required aria-label="Video bitrate (kb/s)"></div>
+              <div class="record-pair"><label for="video-bitrate">Bitrate (kb/s)</label><input id="video-bitrate" class="numeric-field" name="videoBitrate" type="number" min="1" max="1000000" value="2000" required aria-label="Video bitrate (kb/s)"></div>
             </div>
             <div class="record-row record-size-row">
               <div class="record-resolution" role="group" aria-label="Resolution">
