@@ -1,0 +1,166 @@
+.instrument-inspector {
+  inline-size: min(88rem, 90vw);
+  max-inline-size: calc(100vw - 1rem);
+  block-size: min(41rem, 82dvh);
+  max-block-size: calc(100dvh - 1rem);
+  padding: 0;
+  overflow: auto;
+  color: inherit;
+  background: #151020;
+  border: 1px solid var(--accent);
+  border-radius: .75rem;
+  box-shadow: 0 .8rem 3rem #080411ad;
+}
+.instrument-inspector[open] { display: grid; grid-template-rows: auto auto minmax(10rem, 1fr) auto; }
+.instrument-inspector::backdrop { background: #080411b8; }
+.instrument-inspector-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem;
+  padding: .35rem .5rem .35rem 1rem;
+  background: var(--control);
+  border-block-end: 1px solid var(--edge);
+}
+.instrument-inspector-titlebar h2 { color: inherit; font-size: 1.2rem; }
+.instrument-inspector .icon-button { flex: none; display: grid; place-items: center; }
+.instrument-inspector .icon-button svg { inline-size: 1.35rem; block-size: 1.35rem; }
+.instrument-inspector-error {
+  grid-row: 2;
+  max-block-size: 5rem;
+  overflow: auto;
+  padding: .4rem .85rem;
+  color: var(--danger);
+  border-block-end: 1px solid var(--edge);
+  overflow-wrap: anywhere;
+}
+.instrument-inspector-body {
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: minmax(9rem, 20%) minmax(0, 1fr);
+  min-block-size: 0;
+}
+.instrument-inspector-catalog {
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #827392 transparent;
+  padding: .45rem;
+  border-inline-end: 1px solid var(--edge);
+}
+.instrument-inspector-list { display: grid; gap: .1rem; margin: 0; padding: 0; list-style: none; }
+.instrument-inspector-list li { min-inline-size: 0; }
+.instrument-inspector-list-status { padding: .25rem; color: var(--dim); font-size: .85rem; }
+.instrument-inspector-entry {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  inline-size: 100%;
+  min-block-size: 1.7rem;
+  padding: .05rem .4rem;
+  border: 1px solid transparent;
+  border-radius: .3rem;
+  background: transparent;
+  text-align: start;
+}
+.instrument-inspector-entry svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--accent);
+}
+.instrument-inspector-entry span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.instrument-inspector-entry[aria-current='true'] { background: #262034; }
+.instrument-inspector-entry::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: #8056bd;
+  opacity: var(--instrument-flash, 0);
+  pointer-events: none;
+}
+.instrument-inspector-entry[aria-pressed='true'] { background: #53317f; color: #fff; border-color: var(--accent); }
+.instrument-inspector-display {
+  position: relative;
+  min-inline-size: 0;
+  min-block-size: 0;
+  margin: .45rem .7rem .35rem;
+}
+.instrument-inspector-wave, .instrument-inspector-piano { display: block; inline-size: 100%; block-size: 100%; }
+.instrument-inspector-controls {
+  position: absolute;
+  inset: .45rem .45rem auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: .5rem;
+  pointer-events: none;
+}
+.instrument-inspector-buttons { display: flex; gap: .45rem; margin-inline-start: auto; pointer-events: auto; }
+.instrument-inspector-buttons .icon-button { color: var(--accent); background: #2a1d40; }
+.instrument-inspector-wave-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: .25rem .45rem;
+  border-radius: .3rem;
+  color: var(--dim);
+  background: #151020e8;
+  font-size: .85rem;
+}
+.instrument-inspector-wave-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 3rem .5rem 0;
+  text-align: center;
+  color: var(--dim);
+  pointer-events: none;
+}
+.instrument-inspector-playhead {
+  position: absolute;
+  inset-block: 0;
+  inline-size: 2px;
+  background: #fff2fc;
+  box-shadow: 0 0 .35rem #f0d3ff71;
+  pointer-events: none;
+}
+.instrument-inspector-keyboard {
+  grid-row: 4;
+  padding: .65rem .7rem .35rem;
+  border-block-start: 1px solid var(--edge);
+}
+.instrument-inspector-piano {
+  block-size: clamp(6.25rem, 16dvh, 9rem);
+  border-radius: .25rem;
+  background: #151020;
+  cursor: crosshair;
+  touch-action: none;
+}
+.instrument-inspector-hint { margin-block-start: .25rem; color: var(--dim); font-size: .72rem; text-align: center; }
+.instrument-inspector-octave { color: var(--accent); font-weight: 600; }
+@media (max-width: 40rem) {
+  .instrument-inspector { inline-size: calc(100vw - 1rem); block-size: min(40rem, calc(100dvh - 1rem)); }
+  .instrument-inspector-body { grid-template-columns: minmax(5.5rem, 27%) minmax(0, 1fr); }
+  .instrument-inspector-catalog { padding-inline: .25rem; }
+  .instrument-inspector-entry { gap: .3rem; padding-inline: .25rem; font-size: .85rem; }
+  .instrument-inspector-display { margin-inline: .35rem; }
+  .instrument-inspector-controls { inset-inline: .25rem; }
+  .instrument-inspector-keyboard { padding-inline: .35rem; }
+}
+@media (pointer: coarse) {
+  .instrument-inspector-entry { min-block-size: 2.75rem; }
+}

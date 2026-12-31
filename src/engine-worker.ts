@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import { AudioEpoch } from './audio-clock.ts';
+import { InstrumentWorker } from './instrument-worker.ts';
 import { loadEngine } from './load-engine.ts';
 import { stagePianoNote, type PendingPianoNotes } from './piano-input.ts';
 import { activeWaveform, defaults, reason, waveformModes,
@@ -10,6 +11,7 @@ import { RecordingSource } from './recording-source.ts';
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 let sessionId: number;
 let engine: Engine;
+let inspector: InstrumentWorker;
 const catalogs = new Map<number, TrackState['rows']>();
 let frameSize = 0;
 let waveformWidth = 0;
@@ -91,6 +93,8 @@ async function addLibraries(request: Extract<Request, { type: 'addLibraries' }>)
   sessionId = request.sessionId;
   if (!engine && request.bootstrap) {
     engine = await loadEngine(request.bootstrap.module, request.bootstrap.hostUrl);
+    inspector = new InstrumentWorker(engine, (message, transfer = []) =>
+      scope.postMessage({ ...message, sessionId } satisfies WorkerMessage, transfer));
   }
   const { libraries, errors } = engine.addLibraries(await readFiles(request.files), state.settings);
   publish(request.requestId, 'keep', false, { libraries, error: errors.join('\n'), resamplers: engine.resamplers() });
@@ -98,6 +102,7 @@ async function addLibraries(request: Extract<Request, { type: 'addLibraries' }>)
 
 function clearPlayer() {
   detach();
+  inspector.close(true);
   pianoNotes.clear();
   heldKeys.clear();
   catalogs.clear();
@@ -132,12 +137,14 @@ function attach(request: Extract<Request, { type: 'attachAudio' }>) {
       }
       const mode = activeWaveform(state.settings);
       const capture = !expired && (mode === 'channel' || mode === 'voice') ? waveformModes[mode] : 0;
-      return engine.renderInto(pcm, state.phase === 'SYNTH', heldKeys.size !== 0 || pianoNotes.size !== 0, capture);
+      const inspectorHeld = inspector.beforeMainFrame();
+      return engine.renderInto(pcm, state.phase === 'SYNTH', inspectorHeld || heldKeys.size !== 0 || pianoNotes.size !== 0, capture);
     },
     slice: (start, end, expired) => {
       renderedFrames += 1 / state.settings.subtick;
       if (grid.coversTick(end) && !expired) {
         publishEventErrors();
+        inspector.afterMainFrame();
         const snapshot = captureSnapshot(true);
         const message = { type: 'snapshot', sessionId, epoch, frame: start, snapshot } as const;
         if (snapshot.waveform) scope.postMessage(message, [snapshot.waveform.traces.buffer]);
@@ -156,6 +163,7 @@ function attach(request: Extract<Request, { type: 'attachAudio' }>) {
     ending: () => {
       publishEventErrors();
       state.draining = true;
+      inspector.setNatural(false);
       publish(null, 'keep', false, undefined, epoch);
     },
     drained: () => {
@@ -169,6 +177,7 @@ function attach(request: Extract<Request, { type: 'attachAudio' }>) {
       detach();
       releasePiano();
       state.phase = 'PAUSE';
+      inspector.setNatural(false);
       publishEventErrors();
     },
   });
@@ -180,6 +189,9 @@ async function control(request: Exclude<Request, { type: 'addLibraries' }>) {
   let capture = false;
   let playlist: PlaylistUpdate | undefined;
   switch (request.type) {
+    case 'instrumentOpen': case 'instrumentClose': case 'instrumentAttach': case 'instrumentNote':
+    case 'instrumentWave': case 'instrumentAudition': case 'instrumentDownload':
+      return inspector.control(request);
     case 'play': {
       if (state.draining) break;
       if (!live()) {
@@ -200,6 +212,7 @@ async function control(request: Exclude<Request, { type: 'addLibraries' }>) {
       break;
     case 'recordStart': {
       releasePiano();
+      inspector.close(true);
       detach();
       recording = undefined;
       // Later targets in a batch must still compare against the pre-export player.
@@ -259,6 +272,7 @@ async function control(request: Exclude<Request, { type: 'addLibraries' }>) {
       break;
     case 'selectSong': {
       const { song, frameSize: size } = engine.selectSong(request.library, request.song, state.settings);
+      inspector.close(true);
       pianoNotes.clear();
       heldKeys.clear();
       catalogs.clear();
@@ -363,6 +377,8 @@ async function control(request: Exclude<Request, { type: 'addLibraries' }>) {
       break;
   }
   if (audio === 'replace') { detach(); awaitingAudio = true; }
+  inspector.checkChannel();
+  inspector.setNatural(live() && !recording && !state.draining);
   publish(id, audio, capture, playlist);
 }
 

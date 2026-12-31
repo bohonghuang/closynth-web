@@ -82,6 +82,31 @@ export type Phase = 'STOP' | 'PLAY' | 'PAUSE' | 'SYNTH';
 // A new key releases the previous key on that piano; null only releases it.
 export type PianoNote = { key: number; velocity: number } | null;
 
+export const instrumentRate = 32000;
+export interface InstrumentEntry { id: number; name: string; keys: number[] }
+export interface InstrumentActivity { youngest: number | null; ages: [id: number, time: number][]; keys: KeyWords }
+export interface InstrumentWave { frames: number; traces: Float32Array<ArrayBuffer>[] }
+
+export type InstrumentCommand = { view: number } & (
+  | { type: 'instrumentOpen'; index: number; objectId: number }
+  | { type: 'instrumentClose' }
+  | { type: 'instrumentAttach'; port: MessagePort; deviceRate: number }
+  | { type: 'instrumentNote'; token: string; note: PianoNote; instrument: number | null }
+  | { type: 'instrumentWave'; instrument: number; width: number }
+  | { type: 'instrumentAudition'; ticket: number; instrument: number | null }
+  | { type: 'instrumentDownload'; instrument: number; name: string }
+);
+
+export type InstrumentMessage = { view: number } & (
+  | { type: 'instrumentClosed' }
+  | { type: 'instrumentCatalog'; entries: InstrumentEntry[] }
+  | { type: 'instrumentActivity'; activity: InstrumentActivity }
+  | { type: 'instrumentWave'; instrument: number; wave: InstrumentWave }
+  | { type: 'instrumentPosition'; ticket: number; position: number | null }
+  | { type: 'instrumentDownloaded'; name: string; wav: ArrayBuffer }
+  | { type: 'instrumentError'; reason: string }
+);
+
 export interface BackendFormat {
   name: string;
   extensions: string[];
@@ -115,6 +140,18 @@ export interface Engine {
   clearEventErrors(): void;
   renderInto(pcm: Float32Array<ArrayBuffer>, synth: boolean, keepAlive?: boolean, capture?: CaptureMode): boolean;
   waveforms(mode: WaveformKind, width: number): Float32Array<ArrayBuffer>;
+  instrumentOpen(index: number, objectId: number): InstrumentEntry[];
+  instrumentClose(): void;
+  instrumentValid(): boolean;
+  instrumentCatalog(): InstrumentEntry[] | null;
+  instrumentNote(token: string, key: number, velocity: number, instrument: number, natural: boolean): void;
+  instrumentReleaseNatural(): void;
+  instrumentActivity(natural: boolean): InstrumentActivity;
+  instrumentWaveform(id: number, width: number): InstrumentWave;
+  instrumentAudition(id: number, rate: number): boolean;
+  instrumentRender(pcm: Float32Array<ArrayBuffer>, frames: number, rate: number): boolean | { active: boolean; playing: boolean; position: number };
+  instrumentExportStart(id: number): { rate: number; channels: number };
+  instrumentExportChunk(): Float32Array<ArrayBuffer> | null;
 }
 
 export interface MusicFile { name: string; bytes: ArrayBuffer }
@@ -127,7 +164,7 @@ export type PlaylistCommand =
   | { type: 'removeSongs'; songs: Selection[] }
   | ({ type: 'selectSong' } & Selection);
 
-export type Command = PlaylistCommand
+export type Command = PlaylistCommand | InstrumentCommand
   | { type: 'play' | 'pause' | 'synth' }
   | ({ type: 'recordStart'; video: boolean; duration: number } & Selection)
   | { type: 'recordFrame' | 'recordStop' }
@@ -154,6 +191,7 @@ export interface State {
 }
 
 export type WorkerMessage = { sessionId: number } & (
+  | InstrumentMessage
   | ({ type: 'state'; requestId: number | null; audio: 'keep' | 'replace' | 'detach'; epoch?: number;
        playlist?: PlaylistUpdate; snapshot?: Snapshot } & State)
   | { type: 'error'; requestId: number | null; reason: string; epoch?: number }

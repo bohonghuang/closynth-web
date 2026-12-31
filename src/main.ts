@@ -1,9 +1,10 @@
 import { AudioDevice } from './audio-device.ts';
 import { element } from './dom.ts';
+import { InstrumentInspector } from './instrument-inspector.ts';
 import { stagePianoNote, type PendingPianoNotes } from './piano-input.ts';
 import { Panels } from './panels.ts';
 import { desktop, Playlist } from './playlist.ts';
-import { activeWaveform, defaults, reason, type BackendFormat, type Command, type PlaylistCommand,
+import { activeWaveform, defaults, instrumentRate, reason, type BackendFormat, type Command, type PlaylistCommand,
   type Request, type Snapshot, type State, type TrackState, type WorkerMessage } from './protocol.ts';
 import { SettingsControls } from './settings.ts';
 import { VisualTimeline } from './visual-clock.ts';
@@ -97,7 +98,69 @@ function playPiano(channel: number, note: PianoCommand['note']) {
   }
 }
 
+let inspectorView: number | undefined;
+let inspectorAttach: Promise<void> | undefined;
+const inspectorAudio = new AudioDevice(() => {}, (view, message) => {
+  if (view !== inspectorView) return;
+  inspectorAudio.detach();
+  inspectorAttach = undefined;
+  inspector.error(view, message);
+});
+
+function unlockInspector(view: number) {
+  if (inspectorView !== view) return;
+  const ready = inspectorAudio.unlock();
+  if (inspectorAttach) {
+    void ready.catch(error => inspector.error(view, reason(error)));
+    return;
+  }
+  inspectorAttach = ready.then(() => {
+    if (inspectorView !== view) return;
+    const { port, deviceRate } = inspectorAudio.attach(instrumentRate, view);
+    send({ type: 'instrumentAttach', view, port, deviceRate }, undefined, [port]);
+  }).catch(error => {
+    if (inspectorView !== view) return;
+    inspectorAttach = undefined;
+    inspector.error(view, `Cannot connect inspector audio: ${reason(error)}`);
+  });
+}
+
+function detachInspector(view: number) {
+  if (inspectorView !== view) return;
+  inspectorView = undefined;
+  inspectorAttach = undefined;
+  inspectorAudio.detach();
+}
+
+const inspector = new InstrumentInspector({
+  open: (view, index, objectId) => {
+    inspectorView = view;
+    send({ type: 'instrumentOpen', view, index, objectId });
+  },
+  close: view => {
+    detachInspector(view);
+    send({ type: 'instrumentClose', view });
+  },
+  note: (view, token, note, instrument) => {
+    if (note) {
+      unlockInspector(view);
+      if (instrument === null && activeEpoch && audio.suspended) {
+        const epoch = activeEpoch;
+        void audio.unlock().catch(error => audioFailed(epoch, reason(error)));
+      }
+    }
+    send({ type: 'instrumentNote', view, token, note, instrument });
+  },
+  wave: (view, instrument, width) => send({ type: 'instrumentWave', view, instrument, width }),
+  audition: (view, ticket, instrument) => {
+    if (instrument !== null) unlockInspector(view);
+    send({ type: 'instrumentAudition', view, ticket, instrument });
+  },
+  download: (view, instrument, name) => send({ type: 'instrumentDownload', view, instrument, name }),
+});
+
 const panels = new Panels({ channel: (action, index) => send({ type: 'setChannel', action, index }),
+  inspect: (index, objectId) => { if (!pending && !recording) inspector.open(index, objectId); },
   slot: (index, objectId, name, action) => {
     if (pending || recording || !worker) return;
     const id = ++requestId;
@@ -260,6 +323,15 @@ function applySnapshot(snapshot: Snapshot) {
 
 function workerMessage(message: WorkerMessage) {
   if (message.sessionId !== sessionId) return;
+  switch (message.type) {
+    case 'instrumentClosed': detachInspector(message.view); inspector.invalidated(message.view); return;
+    case 'instrumentCatalog': inspector.catalog(message.view, message.entries); return;
+    case 'instrumentActivity': inspector.activity(message.view, message.activity); return;
+    case 'instrumentWave': inspector.waveform(message.view, message.instrument, message.wave); return;
+    case 'instrumentPosition': inspector.position(message.view, message.ticket, message.position); return;
+    case 'instrumentError': inspector.error(message.view, message.reason); return;
+    case 'instrumentDownloaded': inspector.downloaded(message.view, message.name, message.wav); return;
+  }
   if (message.type === 'recordFrame') {
     const frame = recording?.frame;
     if (frame?.id !== message.requestId) return;
@@ -357,6 +429,7 @@ function workerMessage(message: WorkerMessage) {
 
 function workerFailed(event: ErrorEvent) {
   failRecording(new Error(event.message || 'The synthesis worker crashed'));
+  inspector.close();
   detachAudio();
   pending = undefined;
   engineReady = false;
@@ -765,5 +838,6 @@ window.addEventListener('blur', () => panels.releasePianos());
 window.addEventListener('pagehide', () => {
   failRecording(new Error('The page was closed'));
   worker?.terminate();
+  inspectorAudio.close();
   audio.close();
 });

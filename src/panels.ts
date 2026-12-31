@@ -6,6 +6,7 @@ import { SlotEditor } from './slot-editor.ts';
 
 type Actions = {
   channel(action: ChannelAction, index: number): void;
+  inspect(index: number, objectId: number): void;
   slot(index: number, objectId: number, name: string, action: SlotAction): number | undefined;
   unwatchSlot(watchId: number): void;
   step(index: number, delta: -1 | 1, emit: boolean): void;
@@ -259,6 +260,7 @@ class ChannelRow {
   idlePosition = 0;
   private layout?: VisualizerLayout;
   private readonly pick: HTMLButtonElement;
+  private readonly inspect: HTMLButtonElement;
   private readonly voices = span('channel-extra');
   private readonly voiceText = textIn(this.voices);
   private readonly fields: { name: string; node: HTMLElement; text: Text }[] = [];
@@ -277,7 +279,14 @@ class ChannelRow {
     this.pick.setAttribute('aria-label', `Mute channel ${index}`);
     this.pick.title = `Channel ${index} · click to mute · right-click, hold, or Shift+Enter to solo`;
     pressed(this.pick, false);
-    this.node.append(this.pick, this.voices);
+    this.inspect = button('', 'icon-button channel-inspect', () => actions.inspect(index, this.objectId));
+    this.inspect.setAttribute('aria-label', `Inspect instruments on channel ${index}`);
+    this.inspect.setAttribute('aria-haspopup', 'dialog');
+    this.inspect.title = 'Instrument Inspector';
+    this.inspect.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M2 12h3l2-5 3 10 4-14 3 18 3-9h2"/></svg>';
+    const buttons = span('channel-actions');
+    buttons.append(this.pick, this.inspect);
+    this.node.append(buttons, this.voices);
   }
 
   setVisualizer(layout: VisualizerLayout, mode: WaveformMode | undefined): void {
@@ -343,6 +352,7 @@ class ChannelRow {
   setBusy(busy: boolean): void {
     this.busy = busy;
     disabled(this.pick, busy);
+    disabled(this.inspect, busy);
     this.piano.busy = busy;
     for (const { node, text } of this.fields) node.tabIndex = !busy && text.data ? 0 : -1;
   }
