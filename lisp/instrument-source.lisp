@@ -8,24 +8,6 @@
       (let ((source (audio-source-voice-source voice)))
         (if (vectorp source) (map 'vector #'identity-of source) (identity-of source))))))
 
-(defun independent-instrument-source (source)
-  (if (not (wrapper-audio-source-p source))
-      source
-      (let* ((child (wrapper-audio-source-source source))
-             (raw (independent-instrument-source child)))
-        (cond ((typep source 'resampled-source) raw)
-              ((stateful-dpcm-source-p source)
-               ;; Preserve the decoder wrapper's subtype, but not its mutable caches.
-               (let ((copy (copy-structure source)))
-                 (setf (wrapper-audio-source-source copy) raw
-                       (stateful-dpcm-source-current-state copy) (closynth::dpcm-source-invalid-state raw)
-                       (stateful-dpcm-source-seek-state copy) (closynth::dpcm-source-invalid-state raw))
-                 copy))
-              ((eq child raw) source)
-              (t (let ((copy (copy-structure source)))
-                   (setf (wrapper-audio-source-source copy) raw)
-                   copy))))))
-
 (defstruct instrument-ear
   source decoder period origin position (fresh-p t) ended-p)
 
@@ -33,13 +15,13 @@
   (if (audio-source-voice-p voice)
       (let ((origin (audio-source-voice-position voice)))
         (flet ((make-ear (source)
-                 (let* ((raw (independent-instrument-source source))
-                        (decoder (audio-source-coerce raw '(or stateful-dpcm-source atomic-audio-source)))
-                        (period (if (plusp (audio-source-period (audio-source-coerce raw 'atomic-audio-source)))
-                                    (audio-source-period raw)
-                                    0)))
-                   (make-instrument-ear :source raw :decoder (when (stateful-dpcm-source-p decoder) decoder)
-                                        :period period :origin origin :position origin :ended-p (zerop period)))))
+                 (let* ((raw (audio-source-coerce source '(not wrapper-audio-source)))
+                        (period (audio-source-period raw))
+                        (start (if (typep raw 'pcm-source) 0 origin))
+                        ;; A private decoder cache keeps sequential DPCM reads cheap without adding looping.
+                        (decoder (when (closynth::dpcm-source-p raw) (make-stateful-dpcm-source :source raw))))
+                   (make-instrument-ear :source (or decoder raw) :decoder decoder
+                                        :period period :origin start :position start :ended-p (zerop period)))))
           (let ((source (audio-source-voice-source voice)))
             (if (vectorp source) (map 'vector #'make-ear source) (vector (make-ear source))))))
       #()))
@@ -51,10 +33,11 @@
         when (plusp n) do (setf period (if (zerop period) n (min period n)))
         finally (return period)))
 
-(defun instrument-source-rate (voice ears)
-  (let ((sample-rate nil))
-    (loop for ear across ears do
-      (loop for source = (instrument-ear-source ear) then (wrapper-audio-source-source source)
+(defun instrument-source-rate (voice)
+  (let ((sample-rate nil) (sources (audio-source-voice-source voice)))
+    ;; The wrappers provide rate metadata, but never supply samples to the inspector.
+    (loop for i below (if (vectorp sources) (length sources) 1) do
+      (loop for source = (if (vectorp sources) (aref sources i) sources) then (wrapper-audio-source-source source)
             while (wrapper-audio-source-p source) do
               (when (typep source 'sampled-source)
                 (let ((rate (sampled-source-mid-c-frequency source)))
@@ -134,7 +117,7 @@
 (defun make-instrument-audition (voice output-rate)
   (let ((ears (instrument-voice-ears voice)))
     (when (and (plusp output-rate) (plusp (instrument-period ears)))
-      (let* ((ratio (/ (instrument-source-rate voice ears) (float output-rate 1.0)))
+      (let* ((ratio (/ (instrument-source-rate voice) (float output-rate 1.0)))
              (block (max 1 (floor +instrument-chunk-size+ (max 1.0 ratio))))
              ;; Room for the resampler's fractional phase plus the block's fetch.
              (capacity (+ 2 (ceiling (* ratio block)))))
@@ -195,7 +178,7 @@
   (let* ((ears (instrument-voice-ears voice))
          (channels (length ears)))
     (when (zerop channels) (return-from make-instrument-export (values nil 0 0)))
-    (let* ((rate (max 1 (round (instrument-source-rate voice ears))))
+    (let* ((rate (max 1 (round (instrument-source-rate voice))))
            (period (instrument-period ears))
            (finite (< period most-positive-fixnum))
            (frames (cond ((not finite) (* 10 rate))

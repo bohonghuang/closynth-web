@@ -15,7 +15,9 @@
 
 (defun inspector-test-pcm (level)
   (make-sampled-source :sample-rate 12000 :mid-c-frequency 8000.0
-                       :source (make-f32-pcm-source :sample-end 4 :sample-data (fill (sample-buffer 4) level))))
+                       :source (make-looped-source :loop-start 1 :loop-end 3
+                                                  :source (make-f32-pcm-source :sample-end 4
+                                                                               :sample-data (fill (sample-buffer 4) level)))))
 
 (defmethod channel-voice ((channel inspector-test-channel) &key key velocity)
   (setf (inspector-test-channel-last-key channel) key)
@@ -23,6 +25,7 @@
                       ((= key 80) (make-array 2 :element-type 'audio-source
                                               :initial-contents (list (inspector-test-pcm 0.25) (inspector-test-pcm -0.25))))
                       ((= key 100) (make-inspector-test-noise))
+                      ((= key 110) (make-square-source :duty 4 :high 0.5 :low -0.5))
                       ((= key 127) (make-f32-pcm-source))
                       (t (error "No instrument at MIDI key ~D" key)))))
     (make-audio-source-voice :source source :key key :velocity velocity
@@ -37,7 +40,7 @@
        (inspector *instrument-inspector*)
        (local (instrument-inspector-isolated inspector))
        (pcm (js:new (js:global "Float32Array") 1066)))
-  (assert (= 4 (js:get catalog "length")))
+  (assert (= 5 (js:get catalog "length")))
   (assert (string= "0-4_8_37_43" (js:get (js:get catalog 0) "name")))
   (assert (null (inspector-test-channel-last-key channel)))
   (assert (zerop (length (channel-voices channel))))
@@ -80,9 +83,10 @@
     (assert (member (js:get result "playing") '(nil :false)))
     (assert (plusp (js:get pcm 0)))
     (assert (minusp (js:get pcm 1))))
-  (instrument-audition 100 32000)
-  (let ((result (instrument-render pcm 533 32000)))
-    (assert (eq t (js:get result "playing"))))
+  (dolist (id '(100 110))
+    (assert (eq t (instrument-audition id 32000)))
+    (dotimes (i 4)
+      (assert (eq t (js:get (instrument-render pcm 533 32000) "playing")))))
   (assert (eq :false (instrument-audition -1 32000)))
   (assert (eq :false (instrument-render pcm 533 32000)))
   (assert (zerop (js:get pcm 0)))
