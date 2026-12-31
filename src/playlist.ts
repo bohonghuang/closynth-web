@@ -1,7 +1,8 @@
 import { element } from './dom.ts';
 import type { LibraryInfo, PlaylistCommand, PlaylistUpdate, Selection, SongInfo } from './protocol.ts';
 
-export const desktop = matchMedia('(min-width: 768px) and (min-height: 560px)');
+export const desktop = matchMedia('not ((width < 768px) and (aspect-ratio < 1))');
+const playlistPinFits = matchMedia('(min-width: 1200px) and (min-height: 560px)');
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
 
@@ -79,6 +80,7 @@ interface Branch extends PlaylistRow {
 type Edit = Exclude<PlaylistCommand, { type: 'addLibraries' }>;
 
 export class Playlist {
+  private readonly app = element('app');
   private readonly panel = element('playlist');
   private readonly toggle = element<HTMLButtonElement>('playlist-toggle');
   private readonly closeButton = element<HTMLButtonElement>('playlist-close');
@@ -107,7 +109,7 @@ export class Playlist {
   private pinned = true;
   private savedScroll = 0;
 
-  private get docked(): boolean { return desktop.matches && this.pinned; }
+  private get docked(): boolean { return playlistPinFits.matches && this.pinned; }
 
   constructor(private readonly edit: (command: Edit) => void, private readonly selectionChanged: () => void) {
     this.toggle.addEventListener('click', () => {
@@ -117,14 +119,13 @@ export class Playlist {
         this.opened = true;
         this.updateDrawer();
         this.scroll.scrollTop = this.savedScroll;
-        this.closeButton.focus();
+        if (!desktop.matches || playlistPinFits.matches) this.closeButton.focus();
       }
     });
     this.pin.addEventListener('click', () => {
       this.savedScroll = this.scroll.scrollTop;
       this.pinned = !this.pinned;
       this.pin.setAttribute('aria-pressed', String(this.pinned));
-      element('app').classList.toggle('playlist-unpinned', !this.pinned);
       this.close(false);
       if (this.docked) {
         this.scroll.scrollTop = this.savedScroll;
@@ -133,7 +134,25 @@ export class Playlist {
     });
     this.closeButton.addEventListener('click', () => this.close());
     this.backdrop.addEventListener('click', () => this.close());
-    desktop.addEventListener('change', () => this.close(false));
+    for (const node of [this.toggle, this.panel]) {
+      node.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !this.opened) return;
+        event.preventDefault();
+        this.close();
+      });
+    }
+    const resizeDrawer = () => {
+      const wasDocked = this.app.classList.contains('playlist-docked');
+      const focusInPlaylist = this.panel.contains(document.activeElement);
+      if (wasDocked) this.savedScroll = this.scroll.scrollTop;
+      this.close(false);
+      if (this.docked) {
+        this.scroll.scrollTop = this.savedScroll;
+        if (focusInPlaylist || document.activeElement === this.toggle) this.pin.focus();
+      } else if (focusInPlaylist) this.toggle.focus();
+    };
+    desktop.addEventListener('change', resizeDrawer);
+    playlistPinFits.addEventListener('change', resizeDrawer);
     this.search.addEventListener('input', () => {
       this.filter();
       this.savedScroll = this.scroll.scrollTop = 0;
@@ -386,6 +405,8 @@ export class Playlist {
   }
 
   private updateDrawer(): void {
+    this.app.classList.toggle('playlist-can-pin', playlistPinFits.matches);
+    this.app.classList.toggle('playlist-docked', this.docked);
     this.panel.classList.toggle('is-open', this.opened);
     this.panel.inert = !this.docked && !this.opened;
     this.backdrop.hidden = !this.opened;

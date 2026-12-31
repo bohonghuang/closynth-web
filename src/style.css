@@ -45,7 +45,6 @@ h1 { font-size: 1.25rem; letter-spacing: -.025em; }
   color: inherit; background: var(--layer); border: 1px solid var(--edge); border-radius: .55rem;
   box-shadow: 0 .5rem 1.5rem #0008;
 }
-@media (max-width: 767px) { #backend-panel { left: 50%; translate: -50% 0; } }
 .backend-group { padding: .4rem .5rem; margin-block-end: .35rem; border: 1px solid var(--edge); border-radius: .35rem; }
 .backend-extensions { display: flex; flex-wrap: wrap; gap: .3rem; margin-block-start: .25rem; }
 .backend-extensions code { padding: .1rem .3rem; background: var(--edge); border-radius: .25rem; }
@@ -351,7 +350,8 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
 .event.current { position: relative; isolation: isolate; background: #cfd8dc; color: #151220; border-radius: .2rem; font-weight: 600; }
 .event-fill { position: absolute; inset: 0; z-index: -1; background: #50dd8a; transform-origin: left center; transform: scaleX(0); }
 
-@media not all and (min-width: 768px) and (min-height: 560px) {
+@media (width < 768px) and (aspect-ratio < 1) {
+  #backend-panel { left: 50%; translate: -50% 0; }
   .topline {
     display: grid;
     /* Equal tracks on either side keep the logo centered. */
@@ -364,13 +364,14 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
   .topline .play-control { grid-area: 1 / 4; justify-self: end; }
   .topline #settings-toggle { grid-area: 1 / 5; }
 }
-@media (max-width: 375px) {
+@media (max-width: 375px) and (aspect-ratio < 1) {
   .topbar { padding-inline: .5rem; }
   .topline { column-gap: .25rem; }
   #logo { padding-inline: .35rem; }
 }
 
-@media (min-width: 768px) and (min-height: 560px) {
+/* Keep this query in sync with desktop in playlist.ts. */
+@media not ((width < 768px) and (aspect-ratio < 1)) {
   #app {
     inline-size: 100vw;
     inline-size: 100dvi;
@@ -382,20 +383,23 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
   .export-canvas > #app { background: #100e19; overflow: hidden; }
   .topbar { padding: .55rem .75rem; }
   .desktop-panel-button { display: block; }
-  #app:not(.playlist-unpinned) :is(#playlist-toggle, #playlist-close, .playlist-backdrop) { display: none; }
+  #app:not(.playlist-can-pin) :is(#playlist-pin, #playlist-close),
+  .playlist-docked :is(#playlist-toggle, #playlist-close) { display: none; }
   .topline, .settings-inline { flex-wrap: nowrap; }
   .topline > * { flex: none; }
   #settings-toggle { order: 1; margin-inline-start: auto; }
   .settings-fit #settings-toggle { position: absolute; visibility: hidden; }
   .steppers button { min-inline-size: 28px; }
-  .workspace { grid-template-columns: clamp(16rem, 26vw, 23rem) minmax(0, 1fr); grid-template-rows: minmax(0, 11fr) minmax(8rem, 9fr); }
+  .workspace { position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 11fr) minmax(8rem, 9fr); }
   .panel { display: flex; flex-direction: column; min-block-size: 0; }
-  #app:not(.playlist-unpinned) .playlist { position: static; z-index: auto; inline-size: auto; block-size: auto; grid-column: 1; grid-row: 1 / 3; border-radius: .65rem; }
-  .playlist-unpinned .playlist:not(.is-open) { display: none; }
-  .playlist-unpinned .workspace { grid-template-columns: minmax(0, 1fr); }
-  .playlist-unpinned :is(.channels, .tracks) { grid-column: 1; }
-  .channels { grid-column: 2; grid-row: 1; }
-  .tracks { grid-column: 2; grid-row: 2; }
+  .playlist:not(.is-open) { display: none; }
+  #app:not(.playlist-can-pin) .playlist-backdrop { position: absolute; }
+  #app:not(.playlist-can-pin) .playlist { position: absolute; block-size: 100%; }
+  .playlist-docked .workspace { grid-template-columns: clamp(16rem, 26vw, 23rem) minmax(0, 1fr); }
+  .playlist-docked .playlist { display: flex; position: static; inline-size: auto; block-size: auto; grid-column: 1; grid-row: 1 / 3; border-radius: .65rem; }
+  .playlist-docked :is(.channels, .tracks) { grid-column: 2; }
+  .channels { grid-column: 1; grid-row: 1; }
+  .tracks { grid-column: 1; grid-row: 2; }
   .channel-scroll, .track-scroll { flex: 1; min-block-size: 0; }
   .channel-scroll { overflow: auto; }
   .track-scroll { overflow: auto hidden; container-type: inline-size; }

@@ -564,7 +564,7 @@ backendPanel.addEventListener('toggle', () => {
 const inlineSettings = element('settings-inline');
 const topline = inlineSettings.parentElement!;
 const settingsGroups = Array.from(settings.children) as HTMLElement[];
-const fixedControls = [topline.querySelector('h1')!, topline.querySelector('.transport')!];
+const fixedControls = [element('playlist-toggle'), topline.querySelector('h1')!, topline.querySelector('.transport')!];
 
 function layoutSettings() {
   const wide = desktop.matches;
@@ -573,8 +573,10 @@ function layoutSettings() {
   let fits = false;
   if (wide) {
     const gap = parseFloat(getComputedStyle(topline).columnGap);
-    const base = fixedControls.reduce((width, node) => width + node.getBoundingClientRect().width, 0)
-      + (fixedControls.length - 1) * gap;
+    const base = fixedControls.reduce((width, node) => {
+      const controlWidth = node.getBoundingClientRect().width;
+      return controlWidth ? width + controlWidth + gap : width;
+    }, -gap);
     const available = topline.getBoundingClientRect().width - base;
     const widths = settingsGroups.map(group => group.hidden ? 0 : group.getBoundingClientRect().width + gap);
     fits = widths.reduce((sum, width) => sum + width, 0) <= available;
