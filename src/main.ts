@@ -821,8 +821,12 @@ recordForm.addEventListener('submit', event => {
   void startRecording();
 });
 
+const playbackModals = document.querySelectorAll<HTMLDialogElement>('dialog[data-freeze-playback-view]');
+
 function draw() {
   requestAnimationFrame(draw);
+  // Keep audio and the timeline advancing; only defer painting live playback.
+  for (const dialog of playbackModals) if (dialog.open) return;
   const next = timeline.consume();
   if (next) applySnapshot(next);
 }

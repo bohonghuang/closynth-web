@@ -159,6 +159,7 @@ export class InstrumentInspector {
     this.alert.setAttribute('role', 'alert');
     this.dialog.setAttribute('aria-labelledby', title.id);
     this.dialog.append(titlebar, this.alert, body, pianoPanel);
+    this.dialog.setAttribute('data-freeze-playback-view', '');
     this.dialog.addEventListener('cancel', event => { event.preventDefault(); this.close(); });
     this.dialog.addEventListener('close', () => { if (!this.dialog.open) this.close(); });
     this.dialog.addEventListener('keydown', this.keydown);
