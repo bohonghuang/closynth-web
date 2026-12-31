@@ -716,7 +716,7 @@ async function startRecording() {
     const { signal } = job.controller;
     panels.releasePianos();
     detachAudio();
-    controls.setActualFps(options.fps);
+    controls.setRecordingFps(options.fps);
     showError('');
     recordOptions.hidden = recordActions.hidden = true;
     recordProgress.hidden = recordStatus.hidden = false;
@@ -755,7 +755,7 @@ async function startRecording() {
   } finally {
     if (recording) {
       recording = undefined;
-      controls.setActualFps(0);
+      controls.setRecordingFps(undefined);
       if (worker) {
         const id = ++requestId;
         pending = { id, type: 'recordStop' };

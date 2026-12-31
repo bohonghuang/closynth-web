@@ -19,6 +19,7 @@ export class SettingsControls {
   private settings = { ...defaults };
   private readonly fieldsets = ['settings', 'settings-inline'].map(id => element<HTMLFieldSetElement>(id));
   private actualFps = 0;
+  private recordingFps: number | undefined;
   private readonly fpsInput = element<HTMLInputElement>('fps');
   private readonly subtick = element<HTMLOutputElement>('subtick');
   private readonly resampler = element<HTMLSelectElement>('resampler');
@@ -84,7 +85,11 @@ export class SettingsControls {
   }
 
   private numericText(key: NumericKey, editing: boolean) {
-    return key === 'fps' && !editing ? `${this.actualFps}/${this.settings.fps}` : display(key, this.settings[key]);
+    if (key === 'fps') {
+      if (this.recordingFps !== undefined) return `${this.recordingFps}/${this.recordingFps}`;
+      if (!editing) return `${this.actualFps}/${this.settings.fps}`;
+    }
+    return display(key, this.settings[key]);
   }
 
   private setNumeric(field: typeof fields[number], value: number) {
@@ -106,6 +111,11 @@ export class SettingsControls {
     if (this.actualFps === fps) return;
     this.actualFps = fps;
     if (document.activeElement !== this.fpsInput) this.fpsInput.value = this.numericText('fps', false);
+  }
+
+  setRecordingFps(fps: number | undefined) {
+    this.recordingFps = fps;
+    this.fpsInput.value = this.numericText('fps', document.activeElement === this.fpsInput);
   }
 
   apply(settings: Settings, reset = false) {
