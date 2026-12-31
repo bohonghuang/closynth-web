@@ -146,14 +146,21 @@
         (error "This slot is no longer available"))
       (edit-object-slot session object definition action source delta))))
 
+(defun restore-channel-slot-locks (object locks)
+  (dolist (entry (gethash object locks))
+    (setf (slot-value object (car entry)) (cdr entry))))
+
+(defmethod event-emit :before ((event event-note-on) (channel channel))
+  (when *session*
+    (restore-channel-slot-locks channel (session-slot-locks *session*))))
+
 (defmethod player-tick :after ((player player))
   ;; Restore after song events and channel ticks, before this block is rendered.
   (when (and *session* (eq player (session-player *session*)))
     (let ((locks (session-slot-locks *session*)))
       (unless (zerop (hash-table-count locks))
         (loop for object across (player-channels player) do
-          (dolist (entry (gethash object locks))
-            (setf (slot-value object (car entry)) (cdr entry))))))))
+          (restore-channel-slot-locks object locks))))))
 
 (defun vector-label (events)
   (let ((cells (make-array (length events))))

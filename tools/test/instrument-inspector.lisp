@@ -4,7 +4,7 @@
 (in-package #:closynth-web)
 
 (defstruct (inspector-test-player (:include player)))
-(defstruct (inspector-test-channel (:include channel)) last-key)
+(defstruct (inspector-test-channel (:include channel)) last-key (sample-level 0.5))
 
 (defstruct (inspector-test-noise (:include audio-source)))
 
@@ -21,7 +21,8 @@
 
 (defmethod channel-voice ((channel inspector-test-channel) &key key velocity)
   (setf (inspector-test-channel-last-key channel) key)
-  (let ((source (cond ((member key '(0 1 2 3 4 8 37 43)) (inspector-test-pcm 0.5))
+  (let ((source (cond ((member key '(0 1 2 3 4 8 37 43))
+                       (inspector-test-pcm (inspector-test-channel-sample-level channel)))
                       ((= key 80) (make-array 2 :element-type 'audio-source
                                               :initial-contents (list (inspector-test-pcm 0.25) (inspector-test-pcm -0.25))))
                       ((= key 100) (make-inspector-test-noise))
@@ -94,6 +95,29 @@
   (assert (eq :false (instrument-audition -1 32000)))
   (assert (eq :false (instrument-render pcm 533 32000)))
   (assert (zerop (js:get pcm 0)))
+  ;; Simulate a song event overwriting locked values before a note in the same tick.
+  (setf (gethash channel (session-slot-locks *session*))
+        '((sample-level . 0.75) (closynth::volume . 0.5))
+        (inspector-test-channel-sample-level channel) 0.25
+        (channel-volume channel) 0.1)
+  (instrument-note "new-program" 8 1.0 -1 t)
+  (assert (= 0.5 (channel-volume channel)))
+  (let ((voice (aref (channel-voices channel) (1- (length (channel-voices channel))))))
+    (assert (= 0.75 (aref (pcm-source-sample-data (instrument-source-identity voice)) 0))))
+  (let* ((activity (instrument-activity t))
+         (catalog (instrument-catalog))
+         (entry (js:get catalog 0))
+         (id (js:get entry "id")))
+    (assert (= 5 (js:get catalog "length")))
+    (assert (string= "0-4_8_37_43" (js:get entry "name")))
+    (assert (= id (js:get activity "youngest")))
+    (assert (not (gethash 0 (instrument-inspector-entries inspector))))
+    (let ((keys (loop for i below (js:get catalog "length")
+                      for region = (js:get (js:get catalog i) "keys")
+                      append (loop for j below (js:get region "length") collect (js:get region j)))))
+      (assert (equal (sort keys #'<) '(0 1 2 3 4 8 37 43 80 100 110 127))))
+    (instrument-activity t)
+    (assert (eq :null (instrument-catalog))))
   (instrument-close))
 
 (format t "Instrument Inspector: equalp key regions, natural/isolated notes, live age, mono/stereo preview and WAV lengths passed.~%")

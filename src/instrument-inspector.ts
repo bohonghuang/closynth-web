@@ -243,8 +243,7 @@ export class InstrumentInspector {
     let next = this.list.firstElementChild;
     for (const entry of entries) {
       seen.add(entry.id);
-      // Later discoveries can use a key already represented by the main catalog.
-      for (const key of entry.keys) this.keyInstruments[key] ??= entry.id;
+      for (const key of entry.keys) this.keyInstruments[key] = entry.id;
       let row = this.rows.get(entry.id);
       if (!row) {
         const item = document.createElement('li');
