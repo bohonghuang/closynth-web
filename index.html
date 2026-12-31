@@ -227,10 +227,18 @@
               <label><input id="record-video" name="video" type="checkbox"> Video</label>
               <label><input type="checkbox" checked disabled> Audio</label>
             </div>
-            <div class="record-duration" role="group" aria-label="Duration limit">
-              <div class="record-pair"><input class="numeric-field" name="hours" type="number" min="0" max="99" value="0" required aria-label="Hours"><span aria-hidden="true">h</span></div>
-              <div class="record-pair"><input class="numeric-field" name="minutes" type="number" min="0" max="59" value="1" required aria-label="Minutes"><span aria-hidden="true">m</span></div>
-              <div class="record-pair"><input class="numeric-field" name="seconds" type="number" min="0" max="59" value="0" required aria-label="Seconds"><span aria-hidden="true">s</span></div>
+            <div class="record-timing">
+              <div class="record-duration" role="group" aria-label="Duration limit">
+                <div class="record-pair"><input class="numeric-field" name="hours" type="number" min="0" max="99" value="0" required aria-label="Hours"><span aria-hidden="true">h</span></div>
+                <div class="record-pair"><input class="numeric-field" name="minutes" type="number" min="0" max="59" value="1" required aria-label="Minutes"><span aria-hidden="true">m</span></div>
+                <div class="record-pair"><input class="numeric-field" name="seconds" type="number" min="0" max="59" value="0" required aria-label="Seconds"><span aria-hidden="true">s</span></div>
+              </div>
+              <div class="record-fade record-pair">
+                <label><input id="record-fade" type="checkbox"> Fade out</label>
+                <fieldset id="record-fade-options" hidden disabled aria-label="Fade out duration">
+                  <div class="record-pair"><input class="numeric-field" name="fadeSeconds" type="number" min="1" max="359999" value="5" required aria-label="Fade out seconds"><span aria-hidden="true">s</span></div>
+                </fieldset>
+              </div>
             </div>
           </div>
           <p id="record-video-help" hidden>Video needs Chromium with HTML-in-Canvas enabled.</p>

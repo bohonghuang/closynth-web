@@ -43,6 +43,8 @@ const recordForm = element<HTMLFormElement>('record-form');
 const recordOptions = element<HTMLFieldSetElement>('record-options');
 const recordVideo = element<HTMLInputElement>('record-video');
 const recordVideoOptions = element<HTMLFieldSetElement>('record-video-options');
+const recordFade = element<HTMLInputElement>('record-fade');
+const recordFadeOptions = element<HTMLFieldSetElement>('record-fade-options');
 const recordClose = element<HTMLButtonElement>('record-close');
 const recordActions = element('record-actions');
 const recordProgress = element<HTMLProgressElement>('record-progress');
@@ -720,7 +722,8 @@ async function startRecording() {
       recordProgress.value = 0;
       recordStatus.textContent = targets.length === 1 ? name : `${index + 1}/${targets.length} · ${name}`;
       job.startId = ++requestId;
-      send({ type: 'recordStart', ...selection, video: !!options.video, duration: options.duration }, job.startId);
+      send({ type: 'recordStart', ...selection, video: !!options.video, duration: options.duration,
+        fillDuration: options.fadeSeconds > 0 }, job.startId);
       const { blob, extension } = await recordViewport(app, options, signal, async () => {
         const frame = job.frame = { id: ++requestId, ...Promise.withResolvers<RecordingFrame>() };
         send({ type: 'recordFrame' }, frame.id);
@@ -768,10 +771,15 @@ record.addEventListener('click', () => {
   recordVideo.checked = !recordVideo.disabled;
   element('record-video-help').hidden = !recordVideo.disabled;
   showVideoOptions();
+  showFadeOptions();
   recordError.hidden = true;
   recordDialog.showModal();
 });
 recordVideo.addEventListener('change', showVideoOptions);
+function showFadeOptions() {
+  recordFadeOptions.hidden = recordFadeOptions.disabled = !recordFade.checked;
+}
+recordFade.addEventListener('change', showFadeOptions);
 let preview: AbortController | undefined;
 previewDialog.addEventListener('close', () => {
   preview?.abort();

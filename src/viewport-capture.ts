@@ -66,13 +66,20 @@ export function viewportCapture(app: HTMLElement, width: number, height: number,
   return {
     canvas,
     close,
-    async paint(signal: AbortSignal) {
+    async paint(signal: AbortSignal, blackout = 0) {
       signal.throwIfAborted();
       const done = Promise.withResolvers<void>();
       function draw() {
         try {
           ctx.drawElementImage(app, 0, 0, width, height);
           drawCanvases();
+          if (blackout) {
+            ctx.save();
+            ctx.globalAlpha = blackout;
+            ctx.fillStyle = 'black';
+            ctx.fillRect(0, 0, width, height);
+            ctx.restore();
+          }
           done.resolve();
         }
         catch (error) { done.reject(error); }

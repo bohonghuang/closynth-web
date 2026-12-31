@@ -78,3 +78,21 @@ test('signals the end on an exact frame boundary without requesting another engi
   assert.equal(last.pcm.at(-1), 1);
   assert.equal(last.done, true);
 });
+
+test('pads an early song end to the fade export limit without changing the last picture', () => {
+  let rendered = 0;
+  const source = new RecordingSource(12, 3, 2, pcm => {
+    pcm.fill(++rendered);
+    return rendered === 3;
+  }, () => ({ frame: rendered }));
+  const first = source.next(1, 11, true);
+  assert.deepEqual(first.pcm, Float32Array.of(1, 1, 1, 1, 2, 2, 2, 2));
+  const partial = source.next(1, 11, true);
+  assert.deepEqual(partial.pcm, Float32Array.of(3, 3, 3, 3, 0, 0, 0, 0));
+  assert.deepEqual(partial.snapshot, { frame: 3 });
+  assert.equal(partial.done, false);
+  assert.deepEqual(source.next(1, 11, true), {
+    start: 8, pcm: new Float32Array(6), snapshot: undefined, done: true,
+  });
+  assert.equal(rendered, 3);
+});

@@ -17,7 +17,7 @@ let frameSize = 0;
 let waveformWidth = 0;
 const state: State = { phase: 'STOP', ended: false, draining: false, selection: null, settings: { ...defaults } };
 let audioEpoch: AudioEpoch | undefined;
-let recording: { source: RecordingSource; batch: number; limit: number } | undefined;
+let recording: { source: RecordingSource; batch: number; limit: number; fillDuration: boolean } | undefined;
 let visualGrid: VisualGrid | undefined;
 let recordingMix: { selection: State['selection']; muted: number[] } | undefined;
 let awaitingAudio = false;
@@ -238,13 +238,14 @@ async function control(request: Exclude<Request, { type: 'addLibraries' }>) {
       const scopeMode = mode === 'channel' || mode === 'voice' ? waveformModes[mode] : 0;
       const source = new RecordingSource(sampleRate, fps, frameSize,
         pcm => engine.renderInto(pcm, false, false, scopeMode), request.video ? () => captureSnapshot(true) : undefined);
-      recording = { source, batch: request.video ? 1 : fps, limit: request.duration * sampleRate };
+      recording = { source, batch: request.video ? 1 : fps, limit: request.duration * sampleRate,
+        fillDuration: request.fillDuration };
       capture = true;
       break;
     }
     case 'recordFrame': {
       if (!recording) throw new Error('The recording has not started');
-      const frame = recording.source.next(recording.batch, recording.limit);
+      const frame = recording.source.next(recording.batch, recording.limit, recording.fillDuration);
       const transfer: Transferable[] = [frame.pcm.buffer];
       if (frame.snapshot?.waveform) transfer.push(frame.snapshot.waveform.traces.buffer);
       scope.postMessage({ type: 'recordFrame', sessionId, requestId: id, ...frame } satisfies WorkerMessage, transfer);

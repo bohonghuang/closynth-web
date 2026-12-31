@@ -10,6 +10,7 @@ const formats = { mkv: MkvOutputFormat, mp4: Mp4OutputFormat, webm: WebMOutputFo
 interface RecordingOptions {
   container: keyof typeof formats | 'auto';
   duration: number;
+  fadeSeconds: number;
   sampleRate: number;
   fps: number;
   audio: { codec: AudioCodec; bitrate: number };
@@ -31,6 +32,7 @@ export function recordingOptions(form: HTMLFormElement, { sampleRate, fps }: Set
   if (duration < 1) throw new Error('Enter a duration of at least one second.');
   return {
     container: fields.get('container') as RecordingOptions['container'], duration, sampleRate, fps,
+    fadeSeconds: Math.min(duration, Number(fields.get('fadeSeconds'))),
     audio: { codec: fields.get('audioCodec') as AudioCodec, bitrate: Number(fields.get('audioBitrate')) * 1000 },
     video: video ? { codec: fields.get('videoCodec') as VideoOptions['codec'], bitrate: Number(fields.get('videoBitrate')) * 1000,
       width: Number(fields.get('width')), height: Number(fields.get('height')), dpi: Number(fields.get('dpi')) } : undefined,
@@ -83,7 +85,7 @@ export function automaticFormat(video: VideoCodec | undefined, audio: AudioCodec
 
 export async function recordViewport(app: HTMLElement, options: RecordingOptions, signal: AbortSignal,
                                      next: () => Promise<RecordingFrame>, progress: (percent: number) => void) {
-  const { container, duration, sampleRate, fps, audio: audioOptions, video: videoOptions } = options;
+  const { container, duration, fadeSeconds, sampleRate, fps, audio: audioOptions, video: videoOptions } = options;
   const explicit = container === 'auto' ? undefined : new formats[container]();
   const encoding = videoOptions && await videoEncoder(explicit, audioOptions.codec, videoOptions, fps, signal);
   signal.throwIfAborted();
@@ -102,6 +104,9 @@ export async function recordViewport(app: HTMLElement, options: RecordingOptions
     if (video) output.addVideoTrack(video);
     await output.start();
     const limit = duration * sampleRate;
+    const fadeStart = limit - fadeSeconds * sampleRate;
+    const last = limit - 1;
+    const fadeGain = (position: number) => (last - position) / (last - fadeStart);
     for (;;) {
       signal.throwIfAborted();
       const { start, pcm, done } = await next();
@@ -109,15 +114,29 @@ export async function recordViewport(app: HTMLElement, options: RecordingOptions
       if (!pcm.length) break;
       // The worker renders directly at this rate. Do not resample or relabel its PCM.
       const timestamp = start / sampleRate;
-      const sample = new AudioSample({ data: pcm, format: 'f32', sampleRate, numberOfChannels: 2, timestamp });
       const sampleCount = pcm.length / 2;
+      const end = start + sampleCount;
+      if (fadeSeconds && end > fadeStart) {
+        for (let position = Math.max(start, fadeStart + 1); position < end; position++) {
+          const i = (position - start) * 2;
+          const gain = fadeGain(position);
+          pcm[i] *= gain;
+          pcm[i + 1] *= gain;
+        }
+      }
+      const sample = new AudioSample({ data: pcm, format: 'f32', sampleRate, numberOfChannels: 2, timestamp });
       try {
         if (capture && video) {
-          await capture.paint(signal);
+          let blackout = 0;
+          if (fadeSeconds) {
+            // The last picture is held until the end; land on black without adding a frame.
+            if (end === limit) blackout = 1;
+            else if (start > fadeStart) blackout = 1 - fadeGain(start);
+          }
+          await capture.paint(signal, blackout);
           await Promise.all([audio.add(sample), video.add(timestamp, sampleCount / sampleRate)]);
         } else await audio.add(sample);
       } finally { sample.close(); }
-      const end = start + sampleCount;
       progress(done ? 100 : Math.floor(end * 100 / limit));
       if (done || end >= limit) break;
     }

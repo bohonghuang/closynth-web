@@ -39,7 +39,7 @@ export class RecordingSource {
     return Math.floor(nextTick * this.rate / (this.fps * blockFrames)) * blockFrames;
   }
 
-  next(frames = 1, limit = Infinity) {
+  next(frames = 1, limit = Infinity, fillDuration = false) {
     const start = this.position;
     const boundary = this.snapshot ? this.nextVideoBoundary(start) : Math.floor((this.frame += frames) * this.rate / this.fps);
     const end = Math.min(boundary, limit);
@@ -52,7 +52,10 @@ export class RecordingSource {
       this.offset += length;
       copied += length;
     }
-    this.position += copied / 2;
-    return { start, pcm: copied === pcm.length ? pcm : pcm.subarray(0, copied), snapshot, done: this.done };
+    // Keep the last snapshot and continue with silence when export must reach the duration limit.
+    const length = fillDuration ? pcm.length : copied;
+    this.position += length / 2;
+    return { start, pcm: length === pcm.length ? pcm : pcm.subarray(0, length), snapshot,
+      done: fillDuration ? this.position === limit : this.done };
   }
 }
