@@ -112,13 +112,6 @@ const panels = new Panels({ channel: (action, index) => send({ type: 'setChannel
   waveformWidth: width => send({ type: 'waveformWidth', width }) });
 const playlist = new Playlist(command => { void editPlaylist(command); }, updateRecordButton);
 const controls = new SettingsControls(settings => structural({ type: 'configure', settings }));
-for (const id of ['channel-grid', 'track-grid']) {
-  const button = element<HTMLButtonElement>(id);
-  button.addEventListener('click', () => {
-    const active = button.closest('.panel')!.classList.toggle('is-grid');
-    button.setAttribute('aria-pressed', String(active));
-  });
-}
 
 function showError(text: string) {
   alert.textContent = text;

@@ -429,15 +429,14 @@ body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
   .channels.is-grid .channel-scroll:not(.show-slots) .channel-extra { display: none; }
   .tracks.is-grid .track-scroll { overflow: hidden auto; }
   .tracks.is-grid .track-list:not(:empty) {
-    /* A table narrower than a full row keeps its natural size on both axes. */
+    /* A table narrower than a full row keeps its natural width. */
     --natural-width: calc(var(--track-count) * (var(--track-width) + .4rem) + .5rem);
     --spare-column: max(0, sign(100cqi - var(--natural-width) - var(--track-width) - .4rem));
     display: grid; inline-size: min(100%, calc(var(--natural-width) + (1 - var(--spare-column)) * 100cqi));
-    block-size: auto; min-block-size: calc((1 - var(--spare-column)) * 100%);
+    block-size: auto; min-block-size: 100%;
     margin-inline: auto; grid-auto-rows: 1fr;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--track-width)), 1fr));
   }
-  .tracks.is-grid .track-scroll:has(.track-card) { align-content: safe center; }
-  .tracks.is-grid .track-card { inline-size: auto; justify-content: center; }
-  .tracks.is-grid .events { flex: none; block-size: calc(2 * var(--event-height)); overflow: hidden; }
+  .tracks.is-grid .track-card { inline-size: auto; }
+  .tracks.is-grid .events { flex: 1 0 auto; block-size: calc(2 * var(--event-height)); overflow: clip; }
 }

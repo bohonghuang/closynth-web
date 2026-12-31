@@ -383,6 +383,7 @@ class TrackRow {
   private readonly resize: ResizeObserver;
   private catalog: TrackState['rows'] = [];
   private columns = new Map<number, number>();
+  private gridCapacity?: number;
   private position = -1;
   private serial = -1;
   private readonly jump: Actions['jump'];
@@ -422,7 +423,7 @@ class TrackRow {
     this.extent.append(this.window);
     this.events.append(this.extent);
     this.node.append(header, this.count, this.events);
-    this.events.addEventListener('scroll', this.renderWindow, { passive: true });
+    this.events.addEventListener('scroll', () => this.renderWindow(), { passive: true });
     this.resize = new ResizeObserver(() => this.layout());
     this.resize.observe(this.events);
     this.setBusy(false);
@@ -444,12 +445,10 @@ class TrackRow {
       for (const item of this.visible) item.row = undefined;
       this.node.classList.toggle('is-wide', state.arrayEvents);
       this.events.classList.toggle('has-event-columns', indices.size > 0);
-      this.layout();
+      this.layout(true);
       this.setBusy(this.busy);
-    }
-    if (moved) {
-      this.events.scrollTop = Math.min(Math.max(this.position, 0), Math.max(0, state.total - 1)) * eventHeight;
-      this.renderWindow();
+    } else if (moved) {
+      this.renderWindow(true);
     }
     showText(this.countText, `${state.position}/${state.total}`);
     const scale = `scaleX(${state.remaining})`;
@@ -467,19 +466,28 @@ class TrackRow {
     this.resize.disconnect();
   }
 
-  private layout(): void {
-    const compact = getComputedStyle(this.events).overflowY === 'hidden';
-    // Leave enough tail space for even the last event to align with the top.
-    this.extent.style.height = this.catalog.length
+  layout(followPosition = false): void {
+    const wasGrid = this.gridCapacity !== undefined;
+    const style = getComputedStyle(this.events);
+    this.gridCapacity = style.overflowY === 'clip' ? Math.floor(parseFloat(style.blockSize) / eventHeight) : undefined;
+    // In list mode, leave enough tail space to scroll the last event to the top.
+    this.extent.style.height = this.gridCapacity === undefined && this.catalog.length
       ? `${(this.catalog.length - 1) * eventHeight + Math.max(eventHeight, this.events.clientHeight)}px` : '';
-    if (compact) this.events.scrollTop = Math.max(0, this.position) * eventHeight;
-    this.renderWindow();
+    this.renderWindow(followPosition || wasGrid);
   }
 
-  private readonly renderWindow = () => {
-    const first = Math.floor(this.events.scrollTop / eventHeight);
-    const count = Math.max(0, Math.min(this.catalog.length - first, Math.ceil(this.events.clientHeight / eventHeight) + 1));
-    this.window.style.transform = `translateY(${first * eventHeight}px)`;
+  private renderWindow(followPosition = false): void {
+    const isGrid = this.gridCapacity !== undefined;
+    let first: number;
+    if (isGrid || followPosition) {
+      first = Math.min(Math.max(this.position, 0), Math.max(0, this.catalog.length - 1));
+      if (!isGrid) this.events.scrollTop = first * eventHeight;
+    } else {
+      first = Math.floor(this.events.scrollTop / eventHeight);
+    }
+    const capacity = this.gridCapacity ?? Math.ceil(this.events.clientHeight / eventHeight) + 1;
+    const count = Math.max(0, Math.min(this.catalog.length - first, capacity));
+    this.window.style.transform = isGrid ? '' : `translateY(${first * eventHeight}px)`;
     while (this.visible.length > count) this.visible.pop()!.node.remove();
     while (this.visible.length < count) {
       const node = button('', 'event', () => this.jump(this.index, Number(node.dataset.position), true));
@@ -589,6 +597,14 @@ export class Panels {
 
   constructor(private readonly actions: Actions) {
     this.slotEditor = new SlotEditor(actions.unwatchSlot);
+    for (const id of ['channel-grid', 'track-grid']) {
+      const button = element<HTMLButtonElement>(id);
+      const panel = button.closest('.panel')!;
+      button.addEventListener('click', () => {
+        pressed(button, panel.classList.toggle('is-grid'));
+        if (id === 'track-grid') for (const track of this.tracks) track.layout();
+      });
+    }
     this.channelFilter.addEventListener('click', () => {
       this.filterLive = !this.filterLive;
       pressed(this.channelFilter, this.filterLive);
