@@ -78,6 +78,8 @@ jobs:
         env:
           CLOSYNTH_RELEASE: '1'
           CLYSM_WASM_OPT_BIN: ${{ runner.temp }}/binaryen/bin/wasm-opt
+          # Clysm's shaker and heap preinitializer exceed Node's default heap.
+          NODE_OPTIONS: --max-old-space-size=10240
         run: |
           npm ci
           npm run build
