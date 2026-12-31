@@ -1,5 +1,5 @@
 import { element } from './dom.ts';
-import { blackHalf, blackHeightRatio, fullPiano, pianoKey, pianoKeys, pianoVelocity, pianoWindow } from './piano-keys.ts';
+import { blackHalf, blackHeightRatio, fullPiano, pianoKey, pianoKeys, pianoVelocity, pianoWindow, pressedBlack, pressedWhite } from './piano-keys.ts';
 import type { ChannelAction, ChannelState, KeyWords, PianoNote, SlotAction, SlotResult, Snapshot, TrackState, WaveformFrame, WaveformMode } from './protocol.ts';
 import { secondaryAction } from './secondary-action.ts';
 import { SlotEditor } from './slot-editor.ts';
@@ -152,12 +152,12 @@ class PianoCanvas {
         const key = pianoKeys[i];
         const x = key.x - this.window.left;
         if (key.black) {
-          ctx.fillStyle = '#ef45df';
+          ctx.fillStyle = pressedBlack;
           ctx.fillRect((x - blackHalf) * unit, 0, 2 * blackHalf * unit, blackHeight);
         } else {
           const left = pianoKeys[i - 1]?.black ? blackHalf : 0;
           const right = pianoKeys[i + 1]?.black ? 1 - blackHalf : 0.88;
-          ctx.fillStyle = '#50dd8a';
+          ctx.fillStyle = pressedWhite;
           ctx.fillRect((x + left) * unit, 0, (right - left) * unit, blackHeight);
           ctx.fillRect(x * unit, blackHeight, 0.88 * unit, height - blackHeight);
         }

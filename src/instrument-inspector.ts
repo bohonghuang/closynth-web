@@ -1,5 +1,5 @@
 import './instrument-inspector.css';
-import { blackHalf, blackHeightRatio, fullPiano, pianoKey, pianoKeys, pianoVelocity } from './piano-keys.ts';
+import { blackHalf, blackHeightRatio, fullPiano, pianoKey, pianoKeys, pianoVelocity, pressedBlack, pressedWhite } from './piano-keys.ts';
 import type { InstrumentActivity, InstrumentEntry, InstrumentWave, KeyWords, PianoNote } from './protocol.ts';
 
 type Actions = {
@@ -588,7 +588,7 @@ export class InstrumentInspector {
         const geometry = pianoKeys[key];
         if (geometry.black !== black) continue;
         const color = this.keyColors[key] | ((this.keys[key >>> 5] & (1 << (key & 31))) ? 2 : 0);
-        ctx.fillStyle = color & 2 ? '#58de8c' : color & 1
+        ctx.fillStyle = color & 2 ? (black ? pressedBlack : pressedWhite) : color & 1
           ? (black ? '#393149' : '#bfb7cd') : (black ? '#151020' : '#f6f2fa');
         const left = (geometry.x - (black ? blackHalf : 0)) * unit;
         const keyWidth = black ? 2 * blackHalf * unit : unit * .94;

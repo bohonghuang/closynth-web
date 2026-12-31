@@ -1,3 +1,5 @@
+export const pressedBlack = '#ef45df';
+export const pressedWhite = '#50dd8a';
 export const blackHalf = 0.3;
 export const blackHeightRatio = 0.5;
 const whiteKeys: number[] = [];
