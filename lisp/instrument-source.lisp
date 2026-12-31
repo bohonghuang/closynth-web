@@ -9,7 +9,7 @@
         (if (vectorp source) (map 'vector #'identity-of source) (identity-of source))))))
 
 (defstruct instrument-ear
-  source decoder period origin position (fresh-p t) ended-p)
+  source period position ended-p)
 
 (defun instrument-voice-ears (voice)
   (if (audio-source-voice-p voice)
@@ -20,8 +20,8 @@
                         (start (if (typep raw 'pcm-source) 0 origin))
                         ;; A private decoder cache keeps sequential DPCM reads cheap without adding looping.
                         (decoder (when (closynth::dpcm-source-p raw) (make-stateful-dpcm-source :source raw))))
-                   (make-instrument-ear :source (or decoder raw) :decoder decoder
-                                        :period period :origin start :position start :ended-p (zerop period)))))
+                   (make-instrument-ear :source (or decoder raw) :period period
+                                        :position start :ended-p (zerop period)))))
           (let ((source (audio-source-voice-source voice)))
             (if (vectorp source) (map 'vector #'make-ear source) (vector (make-ear source))))))
       #()))
@@ -49,15 +49,6 @@
           (let ((rate (voice-frequency voice)))
             (if (plusp rate) rate (key-frequency 60.0)))))))
 
-(defun reset-instrument-ear (ear)
-  (setf (instrument-ear-position ear) (instrument-ear-origin ear)
-        (instrument-ear-fresh-p ear) t
-        (instrument-ear-ended-p ear) (zerop (instrument-ear-period ear)))
-  (let ((decoder (instrument-ear-decoder ear)))
-    (when decoder
-      (setf (dpcm-source-state-position (stateful-dpcm-source-current-state decoder)) most-positive-fixnum
-            (dpcm-source-state-position (stateful-dpcm-source-seek-state decoder)) most-positive-fixnum))))
-
 (defun render-instrument-ear (ear buffer start end)
   (if (or (instrument-ear-ended-p ear) (= start end))
       0
@@ -65,7 +56,6 @@
           (audio-source-render (instrument-ear-source ear) (instrument-ear-position ear) buffer start end)
         (setf (instrument-ear-position ear) position
               (instrument-ear-ended-p ear) (< count (- end start)))
-        (when (plusp count) (setf (instrument-ear-fresh-p ear) nil))
         count)))
 
 (defun instrument-wave-trace (ear buffer frames bins)
@@ -162,61 +152,44 @@
             (values nil nil))))))
 
 (defstruct (instrument-export (:constructor %make-instrument-export))
-  ears buffers period remaining cached-p (offset 0))
-
-(defun fill-instrument-export-ear (ear buffer end repeat-p)
-  (loop with start = 0 while (< start end) do
-    (let* ((fresh (instrument-ear-fresh-p ear))
-           (count (render-instrument-ear ear buffer start end)))
-      (incf start count)
-      (when (< start end)
-        (if (and repeat-p (or (plusp count) (not fresh)))
-            (reset-instrument-ear ear)
-            (progn (fill buffer 0.0 :start start :end end) (return)))))))
+  ears buffers remaining)
 
 (defun make-instrument-export (voice)
   (let* ((ears (instrument-voice-ears voice))
          (channels (length ears)))
     (when (zerop channels) (return-from make-instrument-export (values nil 0 0)))
     (let* ((rate (max 1 (round (instrument-source-rate voice))))
-           (period (instrument-period ears))
-           (finite (< period most-positive-fixnum))
-           (frames (cond ((not finite) (* 10 rate))
+           (period (loop for ear across ears maximize (instrument-ear-period ear)))
+           (frames (cond ((>= period most-positive-fixnum) (* 10 rate))
                          ((zerop period) 0)
                          (t (* period (ceiling rate period)))))
-           (cached (and finite (<= 1 period +instrument-chunk-size+) (< period frames)))
-           (buffers (if cached (make-array channels)
-                        (vector (sample-buffer (min frames +instrument-chunk-size+))))))
-      (when cached
-        (dotimes (i channels)
-          (let ((buffer (sample-buffer period)))
-            (fill-instrument-export-ear (aref ears i) buffer period t)
-            (setf (aref buffers i) buffer))))
-      (values (%make-instrument-export :ears ears :buffers buffers :period (when finite period)
-                                       :remaining frames :cached-p cached)
-              rate channels))))
+           (buffers (map 'vector (lambda (ear)
+                                   (declare (ignore ear))
+                                   (sample-buffer (min frames +instrument-chunk-size+)))
+                         ears)))
+      (values (%make-instrument-export :ears ears :buffers buffers :remaining frames) rate channels))))
 
 (defun instrument-export-next (cursor)
   (when (and cursor (plusp (instrument-export-remaining cursor)))
     (let* ((ears (instrument-export-ears cursor))
            (buffers (instrument-export-buffers cursor))
-           (period (instrument-export-period cursor))
-           (cached (instrument-export-cached-p cursor))
-           (offset (instrument-export-offset cursor))
            (channels (length ears))
-           (count (min (instrument-export-remaining cursor) +instrument-chunk-size+
-                       (if (and period (not cached)) (- period offset) +instrument-chunk-size+)))
-           (pcm (js:new (js:global "Float32Array") (* channels count))))
-      (dotimes (i channels)
-        (let ((ear (aref ears i)) (buffer (aref buffers (if cached i 0))))
-          (unless cached
-            (when (and period (zerop offset) (not (instrument-ear-fresh-p ear)))
-              (reset-instrument-ear ear))
-            (fill-instrument-export-ear ear buffer count period))
-          (loop with limit = (if cached period count)
-                for j = (if cached offset 0) then (if (= (1+ j) limit) 0 (1+ j))
-                for index from i by channels repeat count do
-                  (js:set pcm index (aref buffer j)))))
-      (when period (setf (instrument-export-offset cursor) (mod (+ offset count) period)))
-      (decf (instrument-export-remaining cursor) count)
-      pcm)))
+           (requested (min (instrument-export-remaining cursor) +instrument-chunk-size+))
+           (rendered 0))
+      ;; A period is either a cycle or the source's length. Keep rendering from
+      ;; the returned position: a finite source stops, an oscillator wraps itself.
+      (loop for ear across ears for buffer across buffers
+            for count = (render-instrument-ear ear buffer 0 requested) do
+              (setf rendered (max rendered count))
+              (when (and (> channels 1) (< count requested))
+                (fill buffer 0.0 :start count :end requested)))
+      (if (< rendered requested)
+          (setf (instrument-export-remaining cursor) 0)
+          (decf (instrument-export-remaining cursor) rendered))
+      (when (plusp rendered)
+        (let ((pcm (js:new (js:global "Float32Array") (* channels rendered))))
+          (dotimes (i channels)
+            (let ((buffer (aref buffers i)))
+              (loop for j below rendered for index from i by channels do
+                (js:set pcm index (aref buffer j)))))
+          pcm)))))
