@@ -61,7 +61,8 @@ h2 { font-size: 1rem; color: var(--accent); }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
 .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .metrics { color: var(--dim); font-size: .83rem; white-space: nowrap; }
-.metrics b { color: #eee9fa; font-variant-numeric: tabular-nums; }
+.metrics b, #max-polyphony { color: #eee9fa; font-variant-numeric: tabular-nums; }
+#max-polyphony { border: 0; padding: 0; background: none; font: inherit; font-weight: bold; cursor: pointer; }
 .play-control { position: relative; }
 #event-error-badge {
   position: absolute;

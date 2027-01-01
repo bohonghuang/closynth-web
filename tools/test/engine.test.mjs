@@ -122,6 +122,52 @@ test('channel slot edits keep Lisp precision and restore object locks after song
   assert.equal(field('program'), 1);
 });
 
+test('polyphony editor pins the limit across song resets and zero allows all voices', () => {
+  const { player, pcm } = waveformPlayer([60, 61, 62], 64, true);
+  const limit = (action = 'read', source = '', delta = 0) =>
+    player.channelSlot(-1, 0, 'max-polyphony', action, source, delta);
+  assert.equal(player.snapshot(-1).maxPolyphony, 0);
+  assert.equal(limit('lock', '2').locked, true);
+  assert.equal(player.snapshot(-1).liveVoices, 2);
+  assert.throws(() => limit('write', '-1'));
+  assert.throws(() => limit('write', '1.5'));
+  assert.equal(limit('step', '2', -1).source, '1');
+  player.resetSong();
+  assert.equal(limit().locked, true);
+  assert.equal(player.snapshot(-1).maxPolyphony, 1);
+  player.jumpTrack(0, 0, true);
+  for (const key of [60, 61, 62]) assert.equal(player.noteOn(0, key, 1), true);
+  player.renderInto(pcm, true);
+  assert.equal(player.snapshot(-1).liveVoices, 1);
+  assert.equal(limit('unlock').locked, false);
+  limit('write', '0');
+  for (const key of [63, 64]) assert.equal(player.noteOn(0, key, 1), true);
+  player.renderInto(pcm, true);
+  assert.equal(player.snapshot(-1).liveVoices, 3);
+});
+
+test('instrument inspector probes, previews and exports an unwrapped source', () => {
+  const { player } = waveformPlayer([], 64, false);
+  const { index, objectId } = player.snapshot(-1).channels[0];
+  const [entry] = player.instrumentOpen(index, objectId);
+  assert.ok(entry.keys.includes(60));
+  const { frames, traces } = player.instrumentWaveform(entry.id, 64);
+  assert.equal(frames, 64);
+  assert.equal(traces[0].length, 128);
+  const { rate, channels } = player.instrumentExportStart(entry.id);
+  assert.equal(rate, 16000);
+  assert.equal(channels, 1);
+  const pcm = player.instrumentExportChunk();
+  assert.equal(pcm.length, 64);
+  assert.deepEqual(Array.from(pcm.slice(14, 18)), [-0.5, -0.5, 0.5, 0.5]);
+  assert.equal(player.instrumentExportChunk(), null);
+  const stereo = new Float32Array(32);
+  assert.equal(player.instrumentAudition(entry.id, rate), true);
+  assert.equal(player.instrumentRender(stereo, 16, rate).playing, true);
+  assert.ok(stereo.some(sample => sample !== 0));
+  player.instrumentClose();
+});
+
 function near(actual, expected) {
   assert.equal(actual.length, expected.length);
   for (let i = 0; i < actual.length; i++) assert.ok(Math.abs(actual[i] - expected[i]) < 1e-6, `sample ${i}`);

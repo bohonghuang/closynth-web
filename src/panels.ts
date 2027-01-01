@@ -583,6 +583,7 @@ export class Panels {
   private readonly channelScroll = this.channelList.parentElement!;
   private readonly bpm = element('bpm').firstChild as Text;
   private readonly liveVoices = element('live-voices').firstChild as Text;
+  private readonly maxPolyphony = element('max-polyphony').firstChild as Text;
   private readonly visualizers = new WeakMap<Element, PianoCanvas | WaveformCanvas>();
   private readonly slotEditor: SlotEditor;
   private readonly resize: ResizeObserver;
@@ -603,6 +604,8 @@ export class Panels {
 
   constructor(private readonly actions: Actions) {
     this.slotEditor = new SlotEditor(actions.unwatchSlot);
+    this.slotEditor.bind(this.maxPolyphony.parentElement!, this.maxPolyphony, 'Maximum polyphony',
+      action => actions.slot(-1, 0, 'max-polyphony', action));
     for (const id of ['channel-grid', 'track-grid']) {
       const button = element<HTMLButtonElement>(id);
       const panel = button.closest('.panel')!;
@@ -751,6 +754,7 @@ export class Panels {
   apply(snapshot: Snapshot, speedMilli: number): void {
     showText(this.bpm, String(Math.round(snapshot.bpm * speedMilli / 1000)));
     showText(this.liveVoices, String(snapshot.liveVoices));
+    showText(this.maxPolyphony, snapshot.maxPolyphony ? String(snapshot.maxPolyphony) : '∞');
 
     if (!this.channelFields.firstChild || this.fields.length !== snapshot.channelFields.length ||
         this.fields.some((field, i) => field !== snapshot.channelFields[i])) {

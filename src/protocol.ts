@@ -65,6 +65,7 @@ export interface TrackState {
 export interface Snapshot {
   bpm: number;
   liveVoices: number;
+  maxPolyphony: number;
   channelFields: string[];
   channels: ChannelState[];
   tracks: TrackState[];

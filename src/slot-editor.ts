@@ -51,7 +51,7 @@ export class SlotEditor {
     this.input.addEventListener('keydown', event => {
       if (event.isComposing) return;
       if (event.key === 'Enter') this.finish();
-      else if (this.value?.integer && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) this.step(event.key === 'ArrowUp' ? 1 : -1);
+      else if (this.value?.wheel && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) this.step(event.key === 'ArrowUp' ? 1 : -1);
       else return;
       event.preventDefault();
     });
@@ -147,21 +147,24 @@ export class SlotEditor {
     const { source, integer, locked } = this.value = result.value;
     this.setSource(source, integer);
     this.input.readOnly = false;
-    if (integer) this.input.setAttribute('role', 'spinbutton');
+    if (this.value.wheel) this.input.setAttribute('role', 'spinbutton');
     else this.input.removeAttribute('role');
     this.lock.disabled = false;
     this.lock.setAttribute('aria-pressed', String(locked));
     this.lock.setAttribute('aria-label', locked ? 'Unlock value' : 'Lock value');
     this.lock.title = locked ? 'Unlock value' : 'Lock value';
     this.shackle.setAttribute('d', locked ? 'M8 10V7a4 4 0 0 1 8 0v3' : 'M8 10V7a4 4 0 0 1 8 0');
-    this.steppers.hidden = !integer;
+    this.steppers.hidden = !this.value.wheel;
     this.place();
   }
 
   private setSource(source: string, integer: boolean): void {
     this.input.value = source;
-    if (integer && /^-?\d+$/.test(source)) this.input.setAttribute('aria-valuenow', source);
+    const numeric = Number(source.replace(/[dDfFsSlL]/, 'e'));
+    if (Number.isFinite(numeric)) this.input.setAttribute('aria-valuenow', String(numeric));
     else this.input.removeAttribute('aria-valuenow');
+    if (!integer && !Number.isFinite(numeric)) this.input.setAttribute('aria-valuetext', source);
+    else this.input.removeAttribute('aria-valuetext');
   }
 
   private show(anchor: HTMLElement, label: Text, name: string, send: Send): void {
@@ -180,6 +183,7 @@ export class SlotEditor {
     this.input.setAttribute('aria-label', name);
     this.input.removeAttribute('role');
     this.input.removeAttribute('aria-valuenow');
+    this.input.removeAttribute('aria-valuetext');
     this.lock.disabled = true;
     this.lock.setAttribute('aria-pressed', 'false');
     this.lock.setAttribute('aria-label', 'Lock value');

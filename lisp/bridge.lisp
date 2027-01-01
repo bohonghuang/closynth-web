@@ -14,7 +14,8 @@
 (defstruct session
   player library song settings frame-size storage left right
   frozen-tracks track-views channel-class channel-slots channel-fields
-  (slot-objects (make-hash-table :test 'eq)) (slot-locks (make-hash-table :test 'eq))
+  (slot-objects (make-hash-table :test 'eq)) (slot-locks (make-hash-table :test 'equal))
+  (setting-locks (make-hash-table :test 'equal)) (max-polyphony 0)
   (disabled (make-hash-table)) (event-errors (make-event-errors)))
 
 (defvar *session* nil)
@@ -47,6 +48,8 @@
           (*render-interval* (/ (session-frame-size ,session) *sample-rate*))
           (*tick-interval* (* *render-interval* (/ (settings-speed settings) 1000)))
           (closynth-cli:*player* (session-player ,session))
+          (closynth-cli:*slot-locks* (session-slot-locks ,session))
+          (closynth-cli:*max-polyphony* (session-max-polyphony ,session))
           (closynth-cli:*resampler-override* (settings-resampler settings))
           (closynth-cli:*disabled-channels* (session-disabled ,session))
           (closynth-cli:*disabled-tracks* (when ,synth (session-frozen-tracks ,session))))
@@ -90,77 +93,45 @@
     (or (gethash object objects)
         (setf (gethash object objects) (incf *next-slot-object*)))))
 
-(defun read-slot-expression (source)
-  (with-standard-io-syntax
-    (let ((*read-eval* nil)
-          (*package* (find-package :closynth-web))
-          (eof (gensym)))
-      (multiple-value-bind (value end) (read-from-string source nil eof)
-        (when (or (eq value eof) (not (eq (read-from-string source nil eof :start end) eof)))
-          (error "Enter exactly one Lisp value"))
-        value))))
-
-(defun edit-object-slot (session object definition action source delta)
-  (let* ((slot (c2mop:slot-definition-name definition))
-         (locks (session-slot-locks session))
-         (entries (gethash object locks))
-         (locked (assoc slot entries)))
-    (cond ((string= action "unlock")
-           (let ((remaining (remove slot entries :key #'car)))
-             (if remaining (setf (gethash object locks) remaining) (remhash object locks)))
-           (setf locked nil))
-          ((not (string= action "read"))
-           (let* ((input (read-slot-expression source))
-                  (value (if (string= action "step")
-                             (etypecase input
-                               (integer (+ input delta))
-                               (float (+ input (* delta (float 1/10 input))))
-                               (boolean (not input)))
-                             input)))
-             (setf (slot-value object slot) value)
-             (cond (locked (setf (cdr locked) value))
-                   ((string= action "lock")
-                    (setf locked (cons slot value)
-                          (gethash object locks) (cons locked entries)))))))
-    (let ((value (slot-value object slot)))
+(defun editor-response (locks key accessor action source delta)
+  (let ((operation (or (find-symbol (string-upcase action) :keyword) (error "Unknown edit action"))))
+    (multiple-value-bind (value locked)
+        (closynth-cli:edit-value locks key accessor operation
+                                (when (member operation '(:write :lock :step))
+                                  (closynth-cli:read-editor-value source (find-package :closynth-web))) delta)
       (if (readable-field-p value)
           (with-standard-io-syntax
-            (let ((*package* (find-package :closynth-web)))
+            (let ((*package* (find-package :closynth-web))
+                  (kind (closynth-cli:editor-kind value)))
               (js:object "source" (write-to-string value)
-                         "integer" (if (subtypep (c2mop:slot-definition-type definition) 'integer) t :false)
-                         "wheel" (if (typep value '(or integer float boolean)) t :false)
-                         "locked" (if locked t :false))))
+                         "integer" (if (eq kind :integer) t :false)
+                         "wheel" (if kind t :false) "locked" (if locked t :false))))
           :null))))
 
 (defun channel-slot (index object-id name action source delta)
-  (let* ((session *session*)
-         (channels (and session (player-channels (session-player session))))
-         (object (and channels (< -1 index (length channels)) (aref channels index))))
-    (unless (and object (eql object-id (gethash object (session-slot-objects session)))
-                 (closynth::channel-valid-p object))
-      (error "This channel is no longer available"))
-    (let* ((slot (find name (session-channel-slots session) :test #'string-equal))
-           (definition (and slot (find slot (c2mop:class-slots (class-of object))
-                                       :key #'c2mop:slot-definition-name))))
-      (unless (and definition (slot-boundp object slot))
-        (error "This slot is no longer available"))
-      (edit-object-slot session object definition action source delta))))
-
-(defun restore-channel-slot-locks (object locks)
-  (dolist (entry (gethash object locks))
-    (setf (slot-value object (car entry)) (cdr entry))))
-
-(defmethod event-emit :before ((event event-note-on) (channel channel))
-  (when *session*
-    (restore-channel-slot-locks channel (session-slot-locks *session*))))
-
-(defmethod player-tick :after ((player player))
-  ;; Restore after song events and channel ticks, before this block is rendered.
-  (when (and *session* (eq player (session-player *session*)))
-    (let ((locks (session-slot-locks *session*)))
-      (unless (zerop (hash-table-count locks))
-        (loop for object across (player-channels player) do
-          (restore-channel-slot-locks object locks))))))
+  (let ((session *session*))
+    (if (= index -1)
+        (editor-response (session-setting-locks session) '(max-polyphony)
+                         (lambda (&optional (value nil supplied))
+                           (if supplied
+                               (progn
+                                 (check-type value (integer 0 9007199254740991))
+                                 (setf (session-max-polyphony session) value)
+                                 (when (session-player session)
+                                   (closynth-cli:limit-polyphony (session-player session) value)))
+                               (session-max-polyphony session)))
+                         action source delta)
+        (let* ((channels (and session (player-channels (session-player session))))
+               (object (and channels (< -1 index (length channels)) (aref channels index))))
+          (unless (and object (eql object-id (gethash object (session-slot-objects session)))
+                       (closynth::channel-valid-p object))
+            (error "This channel is no longer available"))
+          (let ((slot (find name (session-channel-slots session) :test #'string-equal)))
+            (unless (and slot (slot-boundp object slot)) (error "This slot is no longer available"))
+            (editor-response (session-slot-locks session) (list 'slot-value object slot)
+                             (lambda (&optional (value nil supplied))
+                               (if supplied (setf (slot-value object slot) value) (slot-value object slot)))
+                             action source delta))))))
 
 (defun vector-label (events)
   (let ((cells (make-array (length events))))
@@ -583,6 +554,7 @@
          (tracks nil))
     (map-tracks (lambda (track view index) (declare (ignore track)) (push (track-state view index preview) tracks)) session)
     (js:object "bpm" (player-bpm player) "liveVoices" voices
+               "maxPolyphony" (session-max-polyphony session)
                "channelFields" (session-channel-fields session) "channels" channels
                "tracks" (coerce (nreverse tracks) 'vector))))
 

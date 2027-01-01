@@ -62,24 +62,11 @@
     (clrhash (instrument-inspector-entries inspector))
     (setf (instrument-inspector-catalog-dirty inspector) t))
   (with-live-settings (*session*)
-    (let* ((*bpm* (player-bpm (session-player *session*)))
-           (factory (instrument-inspector-channel inspector))
-           (groups (make-hash-table :test 'equalp))
-           (order nil))
-      (dotimes (key 128)
-        (let ((voice (handler-case (channel-voice factory :key key :velocity 1.0)
-                       (error () nil))))
-          (when (audio-source-voice-p voice)
-            (let* ((identity (instrument-source-identity voice))
-                   (group (gethash identity groups)))
-              (if group
-                  (push key (cdr group))
-                  (progn
-                    (setf (gethash identity groups) (list voice key))
-                    (push identity order)))))))
-      (dolist (identity (nreverse order))
-        (let ((group (gethash identity groups)))
-          (inspector-save-entry inspector identity (car group) (nreverse (cdr group)) factory rebuild))))))
+    (let ((*bpm* (player-bpm (session-player *session*)))
+          (factory (instrument-inspector-channel inspector)))
+      (dolist (group (closynth-cli:probe-instruments factory))
+        (destructuring-bind (identity voice . keys) group
+          (inspector-save-entry inspector identity voice keys factory rebuild))))))
 
 (defun instrument-catalog ()
   (let ((inspector *instrument-inspector*))
@@ -169,7 +156,7 @@
                    when (and (audio-source-voice-p voice) (not (voice-dead-p voice))) do
                      (multiple-value-bind (identity known) (gethash voice seen)
                        (unless known
-                         (setf identity (instrument-source-identity voice))
+                         (setf identity (closynth-cli:instrument-source-identity voice))
                          (unless (gethash identity identities) (setf rebuild t)))
                        (setf (gethash voice next-seen) identity)))))
       (when natural (remember-voices (instrument-inspector-channel inspector)))
@@ -199,24 +186,27 @@
 
 (defun instrument-waveform (id width)
   (with-live-settings (*session*)
-    (instrument-wave (instrument-entry-voice (gethash id (instrument-inspector-entries *instrument-inspector*))) width)))
+    (multiple-value-bind (traces frames)
+        (closynth-cli:instrument-wave (instrument-entry-voice (gethash id (instrument-inspector-entries *instrument-inspector*))) width)
+      (js:object "frames" frames "traces" (map 'vector #'instrument-f32 traces)))))
 
 (defun instrument-audition (id rate)
   (if (setf (instrument-inspector-audition *instrument-inspector*)
             (unless (minusp id)
               (with-live-settings (*session*)
-                (make-instrument-audition (instrument-entry-voice (gethash id (instrument-inspector-entries *instrument-inspector*))) rate))))
+                (closynth-cli:make-instrument-audition (instrument-entry-voice (gethash id (instrument-inspector-entries *instrument-inspector*))) rate))))
       t :false))
 
 (defun instrument-export-start (id)
   (with-live-settings (*session*)
     (multiple-value-bind (export rate channels)
-        (make-instrument-export (instrument-entry-voice (gethash id (instrument-inspector-entries *instrument-inspector*))))
+        (closynth-cli:make-instrument-export (instrument-entry-voice (gethash id (instrument-inspector-entries *instrument-inspector*))))
       (setf (instrument-inspector-export *instrument-inspector*) export)
       (js:object "rate" rate "channels" channels))))
 
 (defun instrument-export-chunk ()
-  (or (instrument-export-next (instrument-inspector-export *instrument-inspector*)) :null))
+  (let ((samples (closynth-cli:instrument-export-next (instrument-inspector-export *instrument-inspector*))))
+    (if samples (instrument-f32 samples) :null)))
 
 (defun instrument-render (pcm frames rate)
   (let* ((inspector *instrument-inspector*) (channel (instrument-inspector-isolated inspector))
@@ -235,7 +225,9 @@
         (js:call pcm "fill" 0 0 (* frames 2)))
     (let ((active (if (plusp (length (channel-voices channel))) t :false)))
       (if audition
-          (multiple-value-bind (playing position) (mix-instrument-audition audition pcm frames)
+          (multiple-value-bind (playing position)
+              (closynth-cli:mix-instrument-audition audition frames
+                (lambda (index sample) (js:set pcm index (+ (js:get pcm index) sample))))
             (unless playing (setf (instrument-inspector-audition inspector) nil))
             (js:object "active" active "playing" (if playing t :false) "position" (or position -1)))
           active))))
