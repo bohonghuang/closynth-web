@@ -9,7 +9,7 @@ import instrumentSource from '../lisp/instrument-source.lisp?raw';
 import inspectorSource from '../lisp/instrument-inspector.lisp?raw';
 import type { Engine } from './protocol.ts';
 
-export function loadProjectLisp(runtime: { exports: Engine; eval(source: string): string }): Engine {
+export function engineExports(runtime: { exports: Engine; eval(source: string): string }): Engine {
   const previous = Object.entries(runtime.exports);
   // Match ASDF's load order. Static WASM calls need not follow Lisp redefinitions.
   for (const source of [cliPackageSource, playerToolsSource, cliInstrumentSource,

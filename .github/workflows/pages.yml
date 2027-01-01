@@ -95,10 +95,10 @@ jobs:
       - name: Verify published WASM metadata
         run: node tools/wasm-debug.mjs dist/engine/closynth.wasm
 
-      - name: Test oscilloscope triggers
+      - name: Test oscilloscope, editors, and instrument inspection
         run: |
           clysm script tools/test/scope-trigger.lisp
-          node --test --test-name-pattern='scope|source and intrinsic' tools/test/engine.test.mjs
+          node --test --test-name-pattern='scope|source and intrinsic|channel slot edits|polyphony editor|instrument inspector' tools/test/engine.test.mjs
 
       - name: Smoke-test playback and editable playlist libraries
         run: |

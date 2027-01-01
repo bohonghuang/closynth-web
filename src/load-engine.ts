@@ -1,4 +1,4 @@
-import { loadProjectLisp } from './local-lisp.ts';
+import { engineExports } from './engine-exports.ts';
 import type { Engine } from './protocol.ts';
 
 interface ClysmEngine {
@@ -10,6 +10,5 @@ export async function loadEngine(module: WebAssembly.Module, hostUrl: string): P
   const { loadSync } = await import(/* @vite-ignore */ hostUrl) as {
     loadSync(module: WebAssembly.Module): ClysmEngine;
   };
-  const runtime = loadSync(module);
-  return import.meta.env.MODE === 'local-lisp' ? loadProjectLisp(runtime) : runtime.exports;
+  return engineExports(loadSync(module));
 }
