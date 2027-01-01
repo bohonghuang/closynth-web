@@ -97,10 +97,9 @@ h2 { font-size: 1rem; color: var(--accent); }
 #play { color: var(--active); }
 #record { color: #ff4565; }
 body:has(#record-dialog[open].is-exporting) #record { opacity: 1; }
-@media (prefers-reduced-motion: no-preference) {
-  body:has(#record-dialog[open].is-exporting) #record circle {
-    animation: record-breathe 1s ease-in-out infinite alternate;
-  }
+body:has(#record-dialog[open].is-exporting) #record circle {
+  animation: record-breathe 1s ease-in-out infinite alternate paused;
+  animation-delay: var(--record-frame-offset, 0s);
 }
 @keyframes record-breathe {
   from { opacity: 1; }

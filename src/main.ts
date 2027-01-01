@@ -728,6 +728,7 @@ async function startRecording() {
       signal.throwIfAborted();
       panels.resetScroll();
       recordProgress.value = 0;
+      record.style.removeProperty('--record-frame-offset');
       recordStatus.textContent = targets.length === 1 ? name : `${index + 1}/${targets.length} · ${name}`;
       job.startId = ++requestId;
       send({ type: 'recordStart', ...selection, video: !!options.video, duration: options.duration,
@@ -735,8 +736,11 @@ async function startRecording() {
       const { blob, extension } = await recordViewport(app, options, signal, async () => {
         const frame = job.frame = { id: ++requestId, ...Promise.withResolvers<RecordingFrame>() };
         send({ type: 'recordFrame' }, frame.id);
-        try { return await frame.promise; }
-        finally { job.frame = undefined; }
+        try {
+          const rendered = await frame.promise;
+          if (rendered.pcm.length) record.style.setProperty('--record-frame-offset', `${-rendered.start / options.sampleRate}s`);
+          return rendered;
+        } finally { job.frame = undefined; }
       }, percent => { recordProgress.value = percent; });
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
@@ -764,6 +768,7 @@ async function startRecording() {
       recordOptions.hidden = recordActions.hidden = false;
       recordProgress.hidden = recordStatus.hidden = true;
       recordDialog.classList.remove('is-exporting');
+      record.style.removeProperty('--record-frame-offset');
       recordClose.setAttribute('aria-label', 'Close export');
       updateControls();
     }
