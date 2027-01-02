@@ -107,6 +107,7 @@ export async function recordViewport(app: HTMLElement, options: RecordingOptions
     await output.start();
     const limit = duration * sampleRate;
     const fadeInEnd = fadeInSeconds * sampleRate;
+    // An early song end cuts the export, not the fade envelope anchored to the requested limit.
     const fadeOutStart = limit - fadeOutSeconds * sampleRate;
     const last = limit - 1;
     const fadeInGain = (position: number) => position / fadeInEnd;

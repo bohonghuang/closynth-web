@@ -167,7 +167,7 @@ export type PlaylistCommand =
 
 export type Command = PlaylistCommand | InstrumentCommand
   | { type: 'play' | 'pause' | 'synth' }
-  | ({ type: 'recordStart'; video: boolean; duration: number; fillDuration: boolean } & Selection)
+  | ({ type: 'recordStart'; video: boolean; duration: number } & Selection)
   | { type: 'recordFrame' | 'recordStop' }
   | { type: 'configure'; settings: Settings }
   | { type: 'waveformWidth'; width: number }

@@ -266,6 +266,9 @@ body:has(#record-dialog[open].is-exporting) #record circle {
 .channel-metrics .metrics { border-inline-end: 1px solid var(--edge); padding-inline-end: .55rem; margin-inline-end: .15rem; }
 #channel-sort, #channel-filter, .panel-heading .desktop-panel-button { inline-size: 1.75rem; block-size: 1.75rem; min-block-size: 0; margin: 0; padding: 0; }
 .desktop-panel-button { display: none; }
+#channel-grid { position: relative; }
+.channel-grid-auto { display: none; position: absolute; inset: auto 2px 1px auto; color: var(--accent); font: 700 .56rem/1 var(--mono); }
+#channel-grid[data-auto] .channel-grid-auto { display: block; }
 .empty { padding: .7rem; color: var(--dim); }
 .playlist-backdrop { position: fixed; inset: 0; z-index: 2; background: #080610b8; }
 .playlist {

@@ -138,8 +138,9 @@
             <button id="channel-filter" class="icon-button" type="button" aria-label="Filter inactive channels" title="Filter inactive channels; with sorting on, hide only the inactive tail" aria-pressed="false" aria-controls="channels">
               <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
             </button>
-            <button id="channel-grid" class="icon-button desktop-panel-button" type="button" aria-label="Channel grid" title="Channel grid" aria-pressed="false" aria-controls="channels">
+            <button id="channel-grid" class="icon-button desktop-panel-button" type="button" aria-label="Channel grid" title="Channel grid · right-click, hold, or Shift+Enter to toggle automatic grid" aria-pressed="false" aria-controls="channels">
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"/></svg>
+              <span class="channel-grid-auto" aria-hidden="true">A</span>
             </button>
           </div>
         </div>
@@ -228,7 +229,7 @@
               <label><input type="checkbox" checked disabled> Audio</label>
             </div>
             <div class="record-timing">
-              <div class="record-duration" role="group" aria-label="Duration limit">
+              <div class="record-duration" role="group" aria-label="Duration limit" title="Maximum export duration; export stops sooner if the song ends">
                 <div class="record-pair"><input class="numeric-field" name="hours" type="number" min="0" max="99" value="0" required aria-label="Hours"><span aria-hidden="true">h</span></div>
                 <div class="record-pair"><input class="numeric-field" name="minutes" type="number" min="0" max="59" value="3" required aria-label="Minutes"><span aria-hidden="true">m</span></div>
                 <div class="record-pair"><input class="numeric-field" name="seconds" type="number" min="0" max="59" value="0" required aria-label="Seconds"><span aria-hidden="true">s</span></div>

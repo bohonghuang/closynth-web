@@ -577,6 +577,9 @@ export class Panels {
   private readonly channelsEmpty = element('channels-empty');
   private readonly channelFilter = element<HTMLButtonElement>('channel-filter');
   private readonly channelSort = element<HTMLButtonElement>('channel-sort');
+  private readonly channelGrid = element<HTMLButtonElement>('channel-grid');
+  private readonly channelPanel = this.channelGrid.closest('.panel')!;
+  private readonly channelGridResize = new ResizeObserver(() => this.updateChannelGrid());
   private readonly trackList = element('tracks');
   private readonly tracksEmpty = element('tracks-empty');
   private readonly trackScroll = element('track-scroll');
@@ -601,19 +604,25 @@ export class Panels {
   private sortLive = false;
   private idleBatch = 0;
   private channelLayoutDirty = true;
+  private visibleChannels = 0;
+  private manualChannelGrid = false;
+  private autoChannelGrid = false;
 
   constructor(private readonly actions: Actions) {
     this.slotEditor = new SlotEditor(actions.unwatchSlot);
     this.slotEditor.bind(this.maxPolyphony.parentElement!, this.maxPolyphony, 'Maximum polyphony',
       action => actions.slot(-1, 0, 'max-polyphony', action));
-    for (const id of ['channel-grid', 'track-grid']) {
-      const button = element<HTMLButtonElement>(id);
-      const panel = button.closest('.panel')!;
-      button.addEventListener('click', () => {
-        pressed(button, panel.classList.toggle('is-grid'));
-        if (id === 'track-grid') for (const track of this.tracks) track.layout();
-      });
-    }
+    this.channelGrid.addEventListener('click', () => {
+      this.manualChannelGrid = !this.channelPanel.classList.contains('is-grid');
+      this.setAutoChannelGrid(false);
+    });
+    secondaryAction(this.channelGrid, () => this.setAutoChannelGrid(!this.autoChannelGrid));
+    const trackGrid = element<HTMLButtonElement>('track-grid');
+    const trackPanel = trackGrid.closest('.panel')!;
+    trackGrid.addEventListener('click', () => {
+      pressed(trackGrid, trackPanel.classList.toggle('is-grid'));
+      for (const track of this.tracks) track.layout();
+    });
     this.channelFilter.addEventListener('click', () => {
       this.filterLive = !this.filterLive;
       pressed(this.channelFilter, this.filterLive);
@@ -644,10 +653,38 @@ export class Panels {
     });
   }
 
+  private setAutoChannelGrid(auto: boolean): void {
+    if (auto !== this.autoChannelGrid) {
+      this.autoChannelGrid = auto;
+      this.channelGrid.toggleAttribute('data-auto', auto);
+      this.channelGrid.setAttribute('aria-label', auto ? 'Channel grid (automatic)' : 'Channel grid');
+      // The scrollport's outer size is independent of its scrollbars and of the chosen layout.
+      if (auto) this.channelGridResize.observe(this.channelScroll, { box: 'border-box' });
+      else this.channelGridResize.disconnect();
+    }
+    this.updateChannelGrid();
+  }
+
+  private updateChannelGrid(): void {
+    const { channelScroll: scroll, channelPanel: panel, channelGrid: button } = this;
+    let grid = !this.autoChannelGrid && this.manualChannelGrid;
+    if (this.autoChannelGrid && this.visibleChannels && button.offsetWidth) {
+      // Measure the list, not the grid: a grid that fits must not switch itself back to a list that overflows.
+      const wasGrid = panel.classList.contains('is-grid');
+      const top = wasGrid ? scroll.scrollTop : 0;
+      panel.classList.remove('is-grid');
+      grid = scroll.scrollHeight > scroll.clientHeight || scroll.scrollWidth > scroll.clientWidth;
+      panel.classList.toggle('is-grid', grid);
+      if (grid && wasGrid && scroll.scrollTop !== top) scroll.scrollTop = top;
+    } else panel.classList.toggle('is-grid', grid);
+    pressed(button, grid);
+  }
+
   setVisualizer(piano: boolean, mode: WaveformMode | undefined): void {
     this.slotEditor.dismiss();
     if (mode !== this.waveform) this.clearWaveforms();
     const layout = piano ? (mode ? 'split' : 'piano') : (mode ? 'waveform' : 'off');
+    const layoutChanged = this.layout !== layout;
     this.layout = layout;
     this.channelScroll.classList.toggle('show-slots', layout === 'off');
     this.channelScroll.classList.toggle('split-visualizers', layout === 'split');
@@ -655,6 +692,7 @@ export class Panels {
     this.pianoHeader.hidden = !piano;
     this.waveformHeader.hidden = !mode;
     for (const row of this.channels) row.setVisualizer(layout, mode);
+    if (layoutChanged && this.autoChannelGrid) this.updateChannelGrid();
   }
 
   clearWaveforms(): void {
@@ -716,7 +754,7 @@ export class Panels {
     }
   }
 
-  private updateChannelVisibility(): void {
+  private updateChannelVisibility(fieldsChanged = false): void {
     const slots = this.channelSlots;
     for (const row of slots) if (!this.visualizers.has(row.piano.canvas)) row.node.hidden = !this.sortLive;
     for (const row of this.channels) {
@@ -734,7 +772,9 @@ export class Panels {
       }
     }
     let cursor = this.channelList.firstElementChild;
+    let count = 0;
     for (const { node } of visible) {
+      if (!node.hidden) count++;
       while (cursor && cursor !== node && cursor.hasAttribute('hidden')) cursor = cursor.nextElementSibling;
       if (node === cursor) cursor = cursor.nextElementSibling;
       else {
@@ -742,13 +782,16 @@ export class Panels {
         this.channelList.insertBefore(node, cursor);
       }
     }
-    const hasVisible = visible.some(row => !row.node.hidden);
+    const hasVisible = count > 0;
     if (this.channelsEmpty.hidden !== hasVisible) this.channelsEmpty.hidden = hasVisible;
     if (this.channelFields.hidden === hasVisible) this.channelFields.hidden = !hasVisible;
     if (!hasVisible) {
       const message = this.channels.length ? 'No channels with live voices' : 'No channels';
       if (this.channelsEmpty.textContent !== message) this.channelsEmpty.textContent = message;
     }
+    const countChanged = count !== this.visibleChannels;
+    this.visibleChannels = count;
+    if (this.autoChannelGrid && (countChanged || fieldsChanged)) this.updateChannelGrid();
   }
 
   apply(snapshot: Snapshot, speedMilli: number): void {
@@ -756,8 +799,9 @@ export class Panels {
     showText(this.liveVoices, String(snapshot.liveVoices));
     showText(this.maxPolyphony, snapshot.maxPolyphony ? String(snapshot.maxPolyphony) : '∞');
 
-    if (!this.channelFields.firstChild || this.fields.length !== snapshot.channelFields.length ||
-        this.fields.some((field, i) => field !== snapshot.channelFields[i])) {
+    const fieldsChanged = !this.channelFields.firstChild || this.fields.length !== snapshot.channelFields.length ||
+      this.fields.some((field, i) => field !== snapshot.channelFields[i]);
+    if (fieldsChanged) {
       this.fields = snapshot.channelFields;
       this.channelScroll.style.setProperty('--field-columns', this.fields.map(field => `max(4rem, ${field.length + 1}ch)`).join(' '));
       this.waveformHeader.hidden = !this.waveform;
@@ -817,8 +861,8 @@ export class Panels {
       this.idleBatch = batch;
       this.channelLayoutDirty = false;
       this.updateChannelSlots();
-      this.updateChannelVisibility();
-    }
+      this.updateChannelVisibility(fieldsChanged);
+    } else if (fieldsChanged && this.autoChannelGrid) this.updateChannelGrid();
     if (snapshot.watchedSlot) this.slotEditor.refresh(snapshot.watchedSlot);
     if (snapshot.waveform) this.drawWaveforms(snapshot.waveform);
 
